@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="md">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OSP 2 remote</title>
+<link rel="icon" href="icon.ico">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="remote.css">
+</head>
+<body class="remote">
+<div id="r">
+  <header id="top"><b>OSP<i>2</i></b><div id="now" role="status"></div><div id="transport" role="toolbar" aria-label="Transport"></div></header>
+  <main id="panes"></main>
+  <nav id="nav" role="tablist" aria-label="Pages"></nav>
+</div>
+<form id="gate" hidden></form>
+<div id="modal"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<div id="lost" role="alert" hidden><p>Looking for the computer</p></div>
+<input type="file" id="file" multiple hidden accept="audio/*,video/*">
+<script src="core.js"></script>
+<script src="remote.js"></script>
+</body>
+</html>

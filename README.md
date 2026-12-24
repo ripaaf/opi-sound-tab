@@ -1,118 +1,127 @@
-# OSP — OpiSoundTab
+# OSP 2 (OpiSoundTab)
 
-OSP (OpiSoundTab) adalah soundboard lokal sederhana berbasis Python dengan antarmuka GUI (pywebview). Anda dapat mengimpor file audio, menetapkan hotkey, memutar suara ke perangkat output tertentu, dan (baru) melakukan loopback mikrofon ke output (hear-myself). Pengaturan disimpan secara otomatis di folder pengguna.
+Soundboard, voice studio, dan mixer untuk Windows 10/11.
 
-Fitur utama
-- Impor file audio dan tetapkan hotkey untuk memutarnya.
-- Pilihan perangkat output (pilih device sounddevice).
-- "Hear Myself" / monitor: arahkan output juga ke device monitor terpisah.
-- Input (mikrofon) loopback: route mic → output (dan/atau monitor) dengan latensi rendah.
-- Start / Stop soundboard (daftar hotkey didaftarkan saat dijalankan).
-- Tema UI: system | light | dark.
-- Pengaturan (device, monitor, input, theme) disimpan di `~/.py_soundboard/settings.json`.
-- Ekspor / impor pengaturan (.json).
-- Antarmuka HTML (Tailwind) embedded via pywebview.
+## Pasang
 
-Persyaratan sistem
-- Python 3.8+ (direkomendasikan 3.9+)
-- ffmpeg atau avlib yang diinstall sistem (dibutuhkan oleh pydub untuk decode/convert audio)
-- Perangkat audio yang mendukung host API yang dipakai (duplex across different host APIs may fail)
+| File | Untuk |
+| --- | --- |
+| [OSP2-Setup.exe](https://github.com/ripaaf/opi-sound-tab/releases/latest) | Pasang sekali klik. Tidak perlu admin. Ada shortcut dan uninstaller. |
+| [OSP2-Portable.exe](https://github.com/ripaaf/opi-sound-tab/releases/latest) | Satu file, langsung jalan tanpa dipasang. |
 
-Dependency Python (pip)
-- sounddevice
-- pydub
-- pywebview
-- keyboard
-- numpy
+File ini belum ditandatangani, jadi di komputer lain Windows bisa menampilkan "Windows protected your PC". Pilih **More info**, lalu **Run anyway**.
 
-Contoh pemasangan di lingkungan virtual:
-1. Buat virtualenv (opsional)
-   python -m venv venv
-   source venv/bin/activate  # Linux/macOS
-   venv\Scripts\activate     # Windows
+Saat pertama dibuka, OSP mengatur headphone, mic, dan kabel virtual langkah demi langkah. Suara dan hotkey dari versi 1 (`~/.py_soundboard`) disalin otomatis, dan folder lamanya tidak diubah.
 
-2. Pasang dependensi:
-   pip install sounddevice pydub pywebview keyboard numpy
+## Supaya orang lain bisa dengar
 
-3. Install ffmpeg
-   - Linux: apt install ffmpeg (atau melalui package manager distro)
-   - macOS: brew install ffmpeg
-   - Windows: download ffmpeg dan pastikan `ffmpeg.exe` dapat diakses via PATH
+1. Pasang [VB-Cable](https://vb-audio.com/Cable/) (gratis).
+2. Di OSP: **Cables > Make a cable**, beri nama (misalnya `OSP Stream`), lalu **Make it**.
+3. Di Discord, OBS, atau game: pilih `OSP Stream Output` sebagai microphone.
 
-Lokasi file & konfigurasi
-- Aplikasi menulis data di direktori:
-  ~/.py_soundboard/
-  - mappings.json  — peta hotkey -> file audio
-  - settings.json  — pengaturan device, monitor, input, theme
-  - py_soundboard_settings.json — file hasil ekspor (jika diekspor)
+Tidak mau mengganti nama kabel? Pilih `CABLE Input` di **B Stream**, lalu `CABLE Output` di Discord.
 
-Contoh struktur settings.json (otomatis dibuat oleh aplikasi):
-{
-  "output_device": 3,         // indeks device output atau null
-  "monitor_device": 5,        // indeks device monitor atau null
-  "monitor_enabled": true,
-  "theme": "system",          // "system" | "light" | "dark"
-  "input_device": 2,          // indeks input device (microphone) atau null
-  "input_enabled": true
-}
+## Cables: atur jalur suara
 
-Contoh mappings.json:
-{
-  "ctrl+alt+1": { "path": "/home/user/.py_soundboard/sound1.mp3", "name": "sound1.mp3" },
-  "ctrl+alt+2": { "path": "/home/user/.py_soundboard/sfx.wav", "name": "sfx.wav" }
-}
+- **Sambung**: tarik dari soket bulat ke tujuan, atau klik satu soket lalu soket lain. Semua yang masuk ke tujuan yang sama digabung jadi satu suara.
+- **Volume kabel**: arahkan mouse ke kabel, lalu tarik label persen naik atau turun. Klik dua kali untuk 100 %. Tombol x mencabut kabel.
+- **Kabel banyak dan ruwet?** Tarik badan kabel ke mana saja, bentuknya tersimpan. Arahkan mouse ke kabel atau kotak sumber untuk melihat sambungannya saja, klik kabel supaya tetap menyala. Klik dua kali meluruskan satu kabel, **Tidy cables** merapikan semuanya.
+- Kabel yang dicolok ke soket yang sama punya lubang sendiri-sendiri.
+- **Pindah colokan**: tarik ujung kabel ke soket lain. Volumenya ikut pindah.
+- **Add a source**: ambil suara dari satu program (Chrome, game, Spotify), semua suara PC, atau mic kedua. Program langsung ditangkap dari Windows tanpa kabel virtual, dan tersambung lagi sendiri setelah dibuka ulang. Maksimal 8. Program telepon seperti Discord hanya dicolok ke **Recording**, supaya lawan bicara tidak mendengar suaranya sendiri. Butuh Windows 10 versi 2004 atau lebih baru.
+- **Merge everything into Stream**: semua sumber jadi satu mic yang didengar orang lain.
+- **Add an output**: tambah tempat keluar suara di kanan (speaker lain atau kabel virtual), sampai 6 output.
+- **Use as source**: hasil campuran satu output muncul lagi di kiri, jadi bisa diteruskan ke output lain. Tidak perlu kabel virtual. OSP menolak kabel yang membuat suara berputar dan melengking.
+- **Recording**: soket di kanan yang tidak terdengar siapa pun, hanya direkam. Apa yang dicolok ke sini masuk ke rekaman.
+- **Make a cable**: memberi nama pada kabel yang sudah terpasang, menyambungkannya, lalu mengukur format Windows mana yang paling bersih dan memakainya (sampai 20 detik). **Undo** mengembalikan nama dan format lama. Lakukan Undo dulu sebelum uninstall OSP, karena nama itu tersimpan di Windows.
+- **Test cable**: mengirim nada pelan dan mengukur volume, noise, klik, dan delay. Orang yang sedang mendengar kabel itu juga mendengar nadanya sekitar 2 detik.
 
-Menjalankan aplikasi
-- Jalankan script Python utama:
-  python your_script.py
-  (Gantilah dengan nama file yang Anda miliki, mis. `python osp_soundboard.py`)
+Jangan kirim Discord atau semua suara PC ke Stream saat sedang call: lawan bicara akan mendengar suaranya sendiri. OSP memberi peringatan.
 
-Catatan antarmuka
-- Tombol Start akan mendaftarkan hotkey yang ada di mappings.json (file yang tidak ada akan ditandai " (missing)").
-- Ketika soundboard berhenti, pemutaran yang dipicu via hotkey akan dinonaktifkan.
-- UI memungkinkan memilih device output, device monitor, device input (mikrofon), serta mengaktifkan/menonaktifkan monitor dan loopback mic.
-- Import file audio lewat tombol "Import" → file akan disalin ke folder aplikasi dan muncul di daftar impor (belum dimapping). Anda dapat langsung assign hotkey.
+OSP tidak memasang driver sendiri. Windows hanya menerima driver audio yang ditandatangani Microsoft, jadi kabelnya memakai driver VB-Audio.
 
-Perilaku input (mic loopback)
-- Jika `input_enabled` true dan `input_device` diset, aplikasi akan membuka InputStream untuk membaca audio mikrofon, lalu menulis ke OutputStream untuk device output dan (opsional) ke monitor device.
-- Jika output dan monitor adalah device yang sama, hanya satu OutputStream dibuat (diisi sekali).
-- Samplerate: aplikasi memilih sample rate default dari device input bila ada; jika sample rate atau jumlah channel tidak cocok antar perangkat, aplikasi mencoba menyesuaikan channel (mono → stereo duplikasi), tapi duplexing across host APIs atau perangkat yang memerlukan sample rate/channel matching dapat gagal dan menghasilkan error/glitches.
-- Bila terjadi error opening stream, pesan akan dicetak ke console. Saran: pilih device yang berada pada host API yang sama, atau gunakan tool sistem-level (PulseAudio loopback, BlackHole di macOS, dll.)
+## Cara pakai
 
-Troubleshooting umum
-- Tidak ada device yang muncul:
-  - Pastikan driver audio terpasang dan device dikenali oleh OS.
-  - Cek `sounddevice` via Python: jalankan `python -c "import sounddevice as sd; print(sd.query_devices())"`
-- Pydub tidak bisa membaca file:
-  - Pastikan ffmpeg tersedia di PATH.
-- Hotkey tidak bekerja:
-  - Pada beberapa OS, library `keyboard` membutuhkan akses admin/root atau menjalankan aplikasi dengan hak istimewa.
-  - Di macOS, perlu izin Accessibility/Keyboard di System Preferences.
-- Glitches dengan mic loopback:
-  - Perangkat input/output dihost oleh API yang berbeda (ASIO vs WASAPI vs ALSA) seringkali tidak bisa duplex-kan tanpa sinkronisasi sample rate.
-  - Coba pilih device yang menggunakan host API sama, atau gunakan system loopback tools.
-- Devtools webview:
-  - Devtools sengaja dinonaktifkan (webview.start(debug=False)).
+- **Pads**: jatuhkan file suara ke jendela. Klik disc untuk memutar. Titik tiga untuk hotkey, potong, fade, loop, hold, toggle, overlap, kecepatan, dan warna. Ada 8 bank, masing-masing 24 pad. Di atas pad ada **Pressing a playing pad**: ulang dari awal, menumpuk (dengan batas jumlah), atau berhenti. **One pad at a time** menghentikan pad lain. Tiap pad bisa punya pilihan sendiri lewat titik tiga.
+- **Recordings**: rekam apa saja yang dicolok ke **Recording** di Cables, apa yang didengar orang lain, yang kamu dengar, mic saja, atau pads saja.
+  Merekam suara orang lain di Discord: **Cables > Add a source > Discord**, lalu **Record**. Kamu tetap mendengar Discord seperti biasa, tanpa suara dobel. Beri tahu mereka kalau kamu merekam.
+  **Start early** ikut menyimpan 5 sampai 60 detik sebelum tombol Record ditekan. Bisa jeda, berhenti sendiri setelah waktu tertentu, dan simpan sebagai WAV, FLAC, atau MP3. **Remember the last seconds** mengingat 5 detik sampai 5 menit terakhir untuk disimpan belakangan. Keduanya bisa dimatikan, dan kalau mati OSP tidak menyimpan suara apa pun di memori. Klik gelombang suara untuk mulai dari situ, atau potong bagian yang bagus.
+- **Look** (di Setup): MiniDisc, Midnight, Liminal, Y2K Candy, Deep Ocean (gelap), dan Carnival (terang). Bagian atas jendela ikut warnanya. Tombol setengah lingkaran di sana mengganti look. **Full animation** bisa dimatikan untuk PC yang lambat.
+- **Voice > Simple**: pilih suara mic dan voice changer. **Set up my voice for me** mengukur ruangan dan suaramu, lalu mengatur level dan peredam suara.
+  - **Voice isolation** (standar): hanya suaramu yang lewat. Keyboard, mouse, kipas, dengung, dan musik dibuang oleh AI kecil (RNNoise) yang jalan di PC kamu tanpa internet. **How strict** lebih tinggi juga menutup suara orang lain yang lebih pelan. TV atau orang yang keras di dekat mic masih bisa terdengar. **Keep whispers** mengenali bisikan dekat mic, membiarkannya lewat, dan mengeraskannya sedikit.
+  - **Voice changer**: 59 suara dalam 5 kelompok yang bisa dilipat. Klik kanan sebuah suara untuk memberinya hotkey. Tekan hotkey itu lagi untuk kembali ke suaramu. Suara di **People** mengatur nada dan ukuran mulut terpisah, dan menyesuaikan diri dengan tinggi suaramu. Setelah memilih suara, putar **Pitch**, **Small mouth**, **Airy**, **Melody**, dan **Rough** sampai pas.
+- **Voice > Studio**: EQ 6 titik, low cut, voice isolation, noise removal, gate, human voice, compressor, de-esser, pitch, hard tune, echo, reverb, limiter, dan 4 scene (simpan, muat, hapus).
+- **Mixer** di kanan: tombol A, B, C mengirim tiap sumber ke Headphones, Stream, atau Aux. Klik dua kali fader untuk reset.
+- **Last 30s** menyimpan 30 detik terakhir (bisa diganti ke 15 atau 60). Hotkey: `ctrl+shift+s`.
+- **Stop** menghentikan semua suara. Hotkey: `ctrl+shift+x`.
 
-Keamanan & izin
-- Aplikasi mendaftarkan global hotkey menggunakan modul `keyboard`. Pastikan Anda memahami implikasi menjalankan proses yang memonitor keyboard global.
-- Pada beberapa platform, module `keyboard` memerlukan izin sistem (Accessibility di macOS, atau dijalankan sebagai administrator di Windows).
+Hotkey bekerja di semua program. Hotkey satu huruf, misalnya `j`, juga berbunyi saat kamu mengetik huruf itu di program lain. Kalau mengganggu, pakai kombinasi seperti `ctrl+j`.
 
-Ekspor / impor pengaturan
-- Dari UI Anda dapat mengekspor pengaturan ke `py_soundboard_settings.json` di folder aplikasi (`~/.py_soundboard/`).
-- Import memungkinkan mengganti mappings dan pilihan device; file yang dirujuk tapi tidak ada akan ditandai sebagai (missing) dalam daftar.
+## Kontrol dari HP atau perangkat lain
 
-Pengembangan & debugging
-- Logs dan error ditampilkan ke console (terminal) tempat script dijalankan.
-- Tombol "Diagnose" di UI menampilkan respons raw dari API device untuk membantu debugging.
+1. **Setup > Control from other devices**, nyalakan.
+2. Scan kode QR dengan kamera HP. Atau buka alamat yang tertulis di browser, lalu ketik PIN.
+3. HP itu diingat, jadi berikutnya tidak perlu PIN lagi.
 
-Lisensi
-- (Tambahkan lisensi sesuai kebutuhan Anda — contoh: MIT)
+Dari sana kamu bisa memutar dan menambah pad, ganti suara, mengatur mixer, mute mic, tahan untuk bicara, memuat scene, dan merekam. Suara tetap keluar dari PC. Beberapa perangkat bisa dipakai bersamaan.
 
-Catatan penutup
-- Ini adalah alat sederhana untuk penggunaan lokal. Untuk kasus duplexing/performance yang lebih sensitif, pertimbangkan solusi audio tingkat sistem (PulseAudio/PA loopback, JACK, BlackHole) atau perangkat dengan kemampuan loopback hardware.
+- HP dan PC harus di jaringan (Wi-Fi) yang sama. Kalau Windows bertanya soal jaringan, izinkan **Private networks**.
+- Mati dari awal, dan hanya menerima perangkat dari jaringan sendiri. Setiap PIN hanya untuk satu perangkat dan berlaku 10 menit. Salah 5 kali berarti PIN diganti dan harus menunggu 30 detik.
+- Perangkat lain tidak bisa membuka file, mengubah perangkat audio, atau menghapus apa pun. **Remove** mencabut izinnya saat itu juga.
+- Sambungannya tidak dienkripsi. Pakai di rumah, jangan di Wi-Fi umum.
 
-Jika Anda mau, saya bisa menambahkan:
-- Contoh file sample `mappings.json` dan beberapa file audio dummy.
-- Petunjuk konfigurasi khusus untuk Windows / macOS / Linux (contoh langkah mengizinkan keyboard hooks).
-- Menyediakan file .desktop / shortcut untuk menjalankan aplikasi lebih gampang.
+## Format suara
+
+Semua sample rate (8 kHz sampai 768 kHz), semua kedalaman bit, dan mono sampai 7.1. Semuanya diubah ke 48 kHz dengan resampler berkualitas tinggi.
+
+- Langsung bisa: WAV, FLAC, MP3, OGG, Opus, AIFF, CAF, AU, W64, RF64, M4A, AAC, ALAC, WMA, AC3, AMR, dan suara dari video MP4, MKV, WebM, MOV, AVI, FLV, TS, MPG, dan 3GP. Sebagian memakai codec bawaan Windows.
+- WavPack, APE, TTA, DTS, dan DSD butuh [ffmpeg](https://ffmpeg.org/) yang terpasang di PC.
+- File yang rusak dibaca sampai bagian yang masih bagus. Panjang maksimal 30 menit per pad.
+
+## Buka otomatis saat Windows menyala
+
+Nyala dari awal. Matikan di **Setup > Start with Windows**, dan OSP tidak akan menyalakannya lagi sendiri. Dengan **Start minimised**, OSP terbuka di taskbar tanpa menutupi layar, dan hotkey langsung jalan. Kalau file portable dipindah, buka OSP sekali dari tempat barunya supaya alamatnya ikut diperbarui. Bisa juga dimatikan dari **Settings > Apps > Startup** di Windows.
+
+## Update
+
+OSP mengecek versi baru di GitHub saat dibuka dan sekali sehari, lalu memberi tahu. Tidak ada yang diunduh sebelum kamu menekan **Update now**. File yang diunduh diperiksa dulu (SHA-256), dan versi lama baru diganti kalau yang baru bisa jalan. Suara, hotkey, dan pengaturan tetap. Pengecekan otomatis bisa dimatikan di **Setup > Updates**.
+
+## Kalau ada yang rusak
+
+OSP memperbaiki sendiri hal-hal ini:
+
+- **Headphone atau mic dicabut**: OSP memberi tahu, menunggu, lalu menyambung lagi begitu perangkatnya kembali.
+- **File pengaturan rusak**: memakai salinan sebelumnya, atau salah satu dari 7 backup harian di `~/.osp2/backups`.
+- **PC mati saat merekam**: rekaman tetap bisa dibuka sampai detik-detik terakhir.
+- **Tampilan berhenti**: dimuat ulang sendiri, suaranya jalan terus.
+- **OSP gagal dibuka dua kali**: berikutnya OSP terbuka tanpa menyalakan perangkat audio, jadi kamu bisa memilih perangkat lain di Setup.
+
+Catatan kejadian ada di `~/.osp2/logs/osp2.log`.
+
+## Kalau ada masalah
+
+- **Test sound tidak terdengar**: baca tulisan di bawah tombolnya. Di situ ada nama output dan volume Windows-nya. Pilih output yang benar-benar kamu pakai (misalnya `Headphones`, bukan `Speakers`).
+- **Orang lain tidak mendengar OSP di Discord**: Discord > Settings > Voice & Video > Input Device, pilih `CABLE Output` (atau nama kabel buatanmu), bukan mic asli. OSP menunjukkan langsung di **Cables** apakah Discord sudah mendengar OSP. OSP harus tetap terbuka.
+- **Suaraku terpotong atau terdengar aneh di Discord**: matikan Noise Suppression di Discord (Voice & Video), supaya suaramu tidak disaring dua kali. Kalau kata yang pelan hilang, turunkan **How strict**.
+- **HP tidak bisa membuka alamatnya**: pastikan Wi-Fi-nya sama dan bukan Wi-Fi tamu. Coba alamat lain yang tertulis di bawah PIN. Di Windows, izinkan OSP di **Windows Security > Firewall > Allow an app**.
+- **Semua suara berhenti dan OSP tidak menjawab**: tutup OSP lalu buka lagi. Kalau tidak bisa ditutup, restart PC.
+- **Suara putus-putus**: **Setup > Buffer**, pilih Safe atau Safest.
+- **Mic mendengung**: pakai headphone, atau matikan tombol A di Mic.
+- **Hotkey tidak jalan di satu game**: game itu mungkin berjalan sebagai admin. Jalankan OSP sebagai admin juga.
+
+## Data
+
+Semua ada di `~/.osp2`. File yang dihapus pindah ke folder `removed`, tidak langsung hilang. Untuk versi portable, buat folder `OSP2-Data` di samping `.exe` supaya data ikut dibawa. Backup dan restore ada di **Setup > Your data**.
+
+## Untuk developer
+
+```powershell
+pip install -r requirements.txt
+python -m osp2
+```
+
+- `native/engine.c`: semua proses audio (C, 48 kHz). `native/decode.c`: membaca format lewat Windows. `native/window.c`: bagian atas jendela. Build dengan `native/build.ps1` (butuh gcc). `native/voice.h`: voice changer. `native/whisper.h`: pengenal bisikan. `native/rnnoise/`: RNNoise, lisensi BSD.
+- `osp2/`: aplikasi Python dan tampilan (`osp2/ui`). `osp2/server.py` menghubungkan jendela dan perangkat lain ke aplikasi. `remote.html` adalah halaman untuk HP.
+- `packaging/` dan `build.ps1`: membuat kedua file di `dist` (butuh `pip install pyinstaller`).
+- `tests/`: `test_dsp.py` (kualitas audio), `test_app.py` (logika), `test_formats.py` (format suara), `test_server.py` (jaringan dan izin), `test_repair.py` (kerusakan), `test_startup.py` (buka otomatis), `test_update.py` (update), `test_apps.py` (menangkap suara program lain), `test_devices.py` (perangkat asli).
+- `uno-main.py`: versi 1 yang sudah diperbaiki.

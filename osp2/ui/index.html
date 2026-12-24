@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" data-theme="md">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>OSP 2</title>
+<link rel="icon" href="icon.ico">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="ambient" aria-hidden="true"></canvas>
+<header id="bar"></header>
+<i id="spool" aria-hidden="true"></i>
+<div id="app">
+  <header id="deck">
+    <div class="brand" aria-label="OSP 2">
+      <b>OSP<i>2</i></b><span aria-hidden="true">SOUNDBOARD</span>
+    </div>
+    <div id="lcd" role="img" aria-label="Display"><canvas id="lcdc" height="34"></canvas></div>
+    <div id="transport" role="toolbar" aria-label="Transport"></div>
+  </header>
+  <nav id="tabs" role="tablist" aria-label="Pages"></nav>
+  <main id="page" tabindex="-1"></main>
+  <aside id="mixer" aria-label="Mixer"></aside>
+</div>
+<div id="modal"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<div id="dropveil" aria-hidden="true"><p>Drop to load</p></div>
+<div id="lost" role="alert" hidden><p>Connecting to the sound engine again</p></div>
+<input type="file" id="file" multiple hidden>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

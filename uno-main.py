@@ -66,8 +66,20 @@ input_enabled = _settings.get('input_enabled', False)
 # Whether soundboard is started (hotkeys registered, playback allowed)
 soundboard_running = False
 
-# Cache for audio data
+# Cache of clips rendered for playback: (path, samplerate, channels) -> float32 array
 loaded_cache = {}
+
+MISSING_SUFFIX = ' (missing)'
+
+def clean_name(name):
+    """Strip '(missing)' markers that older versions saved into mapping names."""
+    name = name or ''
+    while name.endswith(MISSING_SUFFIX):
+        name = name[:-len(MISSING_SUFFIX)]
+    return name
+
+def is_missing(path):
+    return not path or not Path(path).exists()
 
 def save_mappings():
     try:
@@ -108,48 +120,134 @@ def seg_to_numpy(seg: AudioSegment):
 
     return arr, int(seg.frame_rate)
 
+def load_clip(path, rate, channels):
+    """
+    Decode an audio file and convert it to the given samplerate and channel count.
+    Returns a float32 array of shape (frames, channels).
+    """
+    key = (path, rate, channels)
+    if key not in loaded_cache:
+        arr, _ = seg_to_numpy(AudioSegment.from_file(path).set_frame_rate(rate))
+        if arr.ndim == 1:
+            arr = arr.reshape(-1, 1)
+        if arr.shape[1] != channels:
+            if arr.shape[1] == 1:
+                arr = np.repeat(arr, channels, axis=1)
+            elif channels == 1:
+                arr = arr.mean(axis=1, keepdims=True)
+            else:
+                arr = arr[:, :channels]
+        loaded_cache[key] = arr
+    return loaded_cache[key]
+
+class DeviceMixer:
+    """One output stream for one device, mixing any number of overlapping clips."""
+
+    def __init__(self, device):
+        info = sd.query_devices(device, 'output')
+        self.rate = int(info['default_samplerate'])
+        self.channels = min(2, int(info['max_output_channels']))
+        self._voices = []  # [clip, position] pairs
+        self._lock = threading.Lock()
+        self._stream = sd.OutputStream(samplerate=self.rate, device=device, channels=self.channels,
+                                       dtype='float32', callback=self._callback)
+        try:
+            self._stream.start()
+        except Exception:
+            self._stream.close()
+            raise
+
+    @property
+    def active(self):
+        return self._stream.active
+
+    def play(self, clip):
+        with self._lock:
+            self._voices.append([clip, 0])
+
+    def close(self):
+        try:
+            self._stream.abort()
+            self._stream.close()
+        except Exception as e:
+            print('[DeviceMixer] error closing stream:', e)
+
+    def _callback(self, outdata, frames, time, status):
+        outdata.fill(0)
+        with self._lock:
+            for voice in self._voices:
+                clip, pos = voice
+                chunk = clip[pos:pos + frames]
+                outdata[:len(chunk)] += chunk
+                voice[1] = pos + len(chunk)
+            self._voices = [v for v in self._voices if v[1] < len(v[0])]
+        np.clip(outdata, -1.0, 1.0, out=outdata)
+
+# Open mixers by device index (None = system default)
+mixers = {}
+mixers_lock = threading.Lock()
+
+def playback_devices():
+    """Devices a sound should play on: the output, plus the monitor if it is a different device."""
+    devices = [current_output_device]
+    if monitor_enabled and monitor_device is not None:
+        output = current_output_device
+        if output is None:
+            try:
+                output = sd.query_devices(kind='output').get('index')
+            except Exception:
+                pass
+        if monitor_device != output:
+            devices.append(monitor_device)
+    return devices
+
+def get_mixer(device):
+    """Return the open mixer for a device, opening it if needed. Caller must hold mixers_lock."""
+    mixer = mixers.get(device)
+    if mixer is not None and not mixer.active:
+        # stream died (e.g. device unplugged), so reopen it
+        mixers.pop(device).close()
+        mixer = None
+    if mixer is None:
+        mixer = mixers[device] = DeviceMixer(device)
+    return mixer
+
+def close_unused_mixers():
+    """Close mixers for devices that are no longer selected, or all of them when stopped."""
+    with mixers_lock:
+        wanted = playback_devices() if soundboard_running else []
+        for device in [d for d in mixers if d not in wanted]:
+            mixers.pop(device).close()
+
 def play_sound(path):
     """
-    Play a sound immediately (from GUI or hotkey). Respects current_output_device.
+    Play a sound immediately (from GUI or hotkey) on the output device and, if enabled,
+    the monitor device. Sounds overlap instead of cutting each other off.
     If soundboard is stopped, playback will be suppressed (defensive).
-    If monitor_enabled and monitor_device is set, playback will also be sent to monitor_device.
     """
     if not soundboard_running:
         print('[play_sound] suppressed because soundboard is stopped')
         return {'ok': False, 'error': 'soundboard not started'}
-    try:
-        if path not in loaded_cache:
-            seg = AudioSegment.from_file(path)
-            arr, rate = seg_to_numpy(seg)
-            loaded_cache[path] = {"seg": seg, "np": arr, "rate": rate}
-        else:
-            arr = loaded_cache[path]["np"]
-            rate = loaded_cache[path]["rate"]
-
-        def _play_on_device(device):
+    errors = []
+    ready = []
+    with mixers_lock:
+        # stop may have happened while waiting for the lock
+        if not soundboard_running:
+            return {'ok': False, 'error': 'soundboard not started'}
+        # Prepare every device first so that they all start together.
+        # One failing device must not silence the other.
+        for device in playback_devices():
             try:
-                sd.play(arr, samplerate=rate, device=device)
+                mixer = get_mixer(device)
+                ready.append((mixer, load_clip(path, mixer.rate, mixer.channels)))
             except Exception as e:
-                print(f"Playback error (sounddevice) on device {device}:", e)
-
-        # Play on primary output if available
-        if current_output_device is not None:
-            threading.Thread(target=_play_on_device, args=(current_output_device,), daemon=True).start()
-        else:
-            # If no selected device, play on default
-            threading.Thread(target=_play_on_device, args=(None,), daemon=True).start()
-
-        # If monitor is enabled and set, play on monitor device as well
-        if monitor_enabled and monitor_device is not None:
-            try:
-                threading.Thread(target=_play_on_device, args=(monitor_device,), daemon=True).start()
-            except Exception as e:
-                print('Monitor playback spawn error:', e)
-
-        return {'ok': True}
-    except Exception as e:
-        print('Playback error:', e)
-        return {'ok': False, 'error': str(e)}
+                print(f'Playback error on device {device}:', e)
+                errors.append(str(e))
+        for mixer, clip in ready:
+            mixer.play(clip)
+    if errors:
+        return {'ok': False, 'error': '; '.join(errors)}
+    return {'ok': True}
 
 # Hotkey management
 hotkey_handles = {}
@@ -176,6 +274,21 @@ def register_hotkey(hotkey, path):
     except Exception as e:
         print('Failed to register hotkey:', e)
         return False
+
+def check_hotkey(hotkey):
+    """
+    Returns (error, warning). error: the hotkey itself is invalid.
+    warning: it could not be checked, e.g. no permission to access the keyboard.
+    """
+    if not hotkey:
+        return 'hotkey is empty', None
+    try:
+        keyboard.parse_hotkey(hotkey)
+    except ValueError as e:
+        return f'invalid hotkey "{hotkey}": {e.args[0] if e.args else e}', None
+    except (Exception, SystemExit) as e:
+        return None, f'keyboard is not accessible, so the hotkey may not work: {e}'
+    return None, None
 
 def unregister_hotkey(hotkey):
     if hotkey in hotkey_handles:
@@ -396,43 +509,40 @@ def start_soundboard():
         return {'ok': True, 'msg': 'already running'}
     soundboard_running = True
     registered = 0
+    failed = []
     for hk, info in mappings.items():
         path = info.get('path')
-        if path and Path(path).exists():
+        if not is_missing(path):
             if register_hotkey(hk, path):
                 registered += 1
             else:
+                failed.append(hk)
                 print(f'[start_soundboard] failed to register {hk}')
-        else:
-            # mark missing if not already
-            if path and ' (missing)' not in mappings[hk].get('name', ''):
-                mappings[hk]['name'] = mappings[hk].get('name', Path(path).name if path else '') + ' (missing)'
     # start input loopback if enabled
     if input_enabled and input_device is not None:
         ok = start_input_loopback()
         if not ok:
             print('[start_soundboard] warning: input loopback failed to start')
     print(f'[start_soundboard] started, registered {registered} hotkeys')
-    return {'ok': True, 'registered': registered}
+    return {'ok': True, 'registered': registered, 'failed': failed}
 
 def stop_soundboard():
     """
-    Unregister all hotkeys and stop playback ability.
+    Unregister all hotkeys, stop sounds that are playing and block new ones.
     Also stop input loopback if running.
     """
     global soundboard_running
     clear_all_hotkeys()
     soundboard_running = False
+    close_unused_mixers()
     # stop input loopback
     stop_input_loopback()
     print('[stop_soundboard] stopped, hotkeys unregistered')
     return {'ok': True}
 
-# Mark missing files for mappings on startup
-for hk, info in list(mappings.items()):
-    p = info.get('path')
-    if not p or not Path(p).exists():
-        mappings[hk]['name'] = mappings[hk].get('name', Path(p).name if p else '') + ' (missing)'
+# Clean up names saved by older versions
+for info in mappings.values():
+    info['name'] = clean_name(info.get('name'))
 
 # API exposed to JS
 class Api:
@@ -492,6 +602,7 @@ class Api:
             else:
                 current_output_device = int(index)
             save_settings()
+            close_unused_mixers()
             print(f'[Api.set_output_device] set to {current_output_device}')
             # If input loopback is running, restart it so it uses the new output device
             try:
@@ -513,6 +624,7 @@ class Api:
             else:
                 monitor_device = int(index)
             save_settings()
+            close_unused_mixers()
             print(f'[Api.set_monitor_device] set to {monitor_device}')
             # restart input loopback if running to pick up monitor changes
             try:
@@ -529,8 +641,11 @@ class Api:
     def set_monitor_enabled(self, enabled):
         global monitor_enabled
         try:
+            if enabled and monitor_device is None:
+                return {'ok': False, 'error': 'select a Hear Myself device first'}
             monitor_enabled = bool(enabled)
             save_settings()
+            close_unused_mixers()
             print(f'[Api.set_monitor_enabled] set to {monitor_enabled}')
             try:
                 if input_stream is not None:
@@ -564,12 +679,12 @@ class Api:
                 input_device = int(index)
             save_settings()
             print(f'[Api.set_input_device] set to {input_device}')
-            # restart loopback if running and enabled
+            # restart loopback (or start it, if it was waiting for a device)
             try:
-                if input_stream is not None:
-                    stop_input_loopback()
-                    if input_enabled and soundboard_running:
-                        start_input_loopback()
+                stop_input_loopback()
+                if input_enabled and soundboard_running and input_device is not None:
+                    if not start_input_loopback():
+                        return {'ok': False, 'error': 'could not open the microphone, see console'}
             except Exception as e:
                 print('[Api.set_input_device] error restarting input loopback:', e)
             return {'ok': True}
@@ -579,23 +694,30 @@ class Api:
     def set_input_enabled(self, enabled):
         global input_enabled
         try:
+            if enabled and input_device is None:
+                return {'ok': False, 'error': 'select a microphone first'}
             input_enabled = bool(enabled)
+            # start/stop loopback according to new flag and running state
+            started = True
+            if input_enabled and soundboard_running:
+                started = start_input_loopback()
+                input_enabled = started
+            else:
+                stop_input_loopback()
             save_settings()
             print(f'[Api.set_input_enabled] set to {input_enabled}')
-            # start/stop loopback according to new flag and running state
-            try:
-                if input_enabled and soundboard_running and input_device is not None:
-                    start_input_loopback()
-                else:
-                    stop_input_loopback()
-            except Exception as e:
-                print('[Api.set_input_enabled] error toggling input loopback:', e)
+            if not started:
+                return {'ok': False, 'error': 'could not open the microphone, see console'}
             return {'ok': True}
         except Exception as e:
             return {'ok': False, 'error': str(e)}
 
     def get_mappings(self):
-        return mappings
+        # '(missing)' is only added for display, never saved
+        return {
+            hk: {**info, 'name': info.get('name', '') + (MISSING_SUFFIX if is_missing(info.get('path')) else '')}
+            for hk, info in mappings.items()
+        }
 
     def get_state(self):
         """
@@ -643,12 +765,18 @@ class Api:
     def assign_hotkey(self, hotkey, path, name=None):
         """
         Save mapping; register if soundboard is running and file exists.
+        Invalid hotkeys are rejected and not saved.
         """
+        hotkey = (hotkey or '').strip()
+        error, warning = check_hotkey(hotkey)
+        if error:
+            return {'ok': False, 'error': error}
         mappings[hotkey] = {'path': path, 'name': name or Path(path).name}
         save_mappings()
-        if soundboard_running and Path(path).exists():
-            register_hotkey(hotkey, path)
-        return {'ok': True}
+        if soundboard_running and not is_missing(path):
+            if not register_hotkey(hotkey, path) and not warning:
+                warning = 'the hotkey could not be registered, see console'
+        return {'ok': True, 'warning': warning}
 
     def remove_mapping(self, hotkey):
         if hotkey in mappings:
@@ -746,7 +874,7 @@ class Api:
             mappings = {}
             for hk, info in new_mappings.items():
                 path = info.get('path')
-                name = info.get('name') or (Path(path).name if path else '')
+                name = clean_name(info.get('name')) or (Path(path).name if path else '')
                 mappings[hk] = {'path': path, 'name': name}
                 if path and Path(path).exists():
                     if soundboard_running:
@@ -754,8 +882,6 @@ class Api:
                             register_hotkey(hk, path)
                         except Exception:
                             pass
-                else:
-                    mappings[hk]['name'] = mappings[hk]['name'] + ' (missing)'
 
             # set output/monitor/input/theme
             current_output_device = new_output
@@ -764,6 +890,7 @@ class Api:
             input_device = new_input
             input_enabled = bool(new_input_enabled)
             theme_setting = new_theme
+            close_unused_mixers()
             save_mappings()
             save_settings()
             print('[Api.import_settings] imported settings, registered hotkeys where files exist.')
@@ -981,6 +1108,32 @@ html = r'''
       });
     }
 
+    // Fill a device dropdown so that it always shows what is really configured.
+    // selected === null means nothing is configured: show `emptyOption` instead of the first device.
+    function fillDeviceSelect(sel, devices, describe, selected, emptyOption, noneText) {
+      sel.innerHTML = '';
+      const add = (value, text, disabled) => {
+        const o = document.createElement('option');
+        o.value = value;
+        o.textContent = text;
+        o.disabled = !!disabled;
+        sel.appendChild(o);
+      };
+      if (devices.length === 0) {
+        add('', noneText, true);
+        sel.value = '';
+        return;
+      }
+      add('', emptyOption.text, emptyOption.disabled);
+      devices.forEach(d => add(d.index, describe(d)));
+      if (selected === null) {
+        sel.value = '';
+      } else {
+        if (!devices.some(d => d.index === selected)) add(selected, `Saved device #${selected} is not available`, true);
+        sel.value = String(selected);
+      }
+    }
+
     async function populateDevices(showDebug=false) {
       const sel = document.getElementById('devices');
       const monitorSel = document.getElementById('monitorDevices');
@@ -1049,66 +1202,18 @@ html = r'''
       const outs = devices.filter(d => d.max_output_channels && d.max_output_channels > 0);
       const ins = devices.filter(d => d.max_input_channels && d.max_input_channels > 0);
 
-      sel.innerHTML = '';
-      monitorSel.innerHTML = '';
-      inputSel.innerHTML = '';
       msg.textContent = '';
 
-      if (outs.length === 0) {
-        const opt = document.createElement('option');
-        opt.textContent = 'No output devices found';
-        opt.disabled = true;
-        opt.selected = true;
-        sel.appendChild(opt);
-        monitorSel.appendChild(opt.cloneNode(true));
-        sel.disabled = true;
-        monitorSel.disabled = true;
-      } else {
-        outs.forEach(d => {
-          const o = document.createElement('option');
-          o.value = d.index;
-          o.textContent = `${d.name} (outputs: ${d.max_output_channels})`;
-          sel.appendChild(o);
-          const m = o.cloneNode(true);
-          monitorSel.appendChild(m);
-        });
-      }
+      const outText = d => `${d.name} (outputs: ${d.max_output_channels})`;
+      const inText = d => `${d.name} (inputs: ${d.max_input_channels})`;
+      const pickOne = { text: 'Select a device...', disabled: true };
+      fillDeviceSelect(sel, outs, outText, selectedOutput, { text: 'System default' }, 'No output devices found');
+      fillDeviceSelect(monitorSel, outs, outText, selectedMonitor, pickOne, 'No output devices found');
+      fillDeviceSelect(inputSel, ins, inText, selectedInput, pickOne, 'No input devices found');
 
-      if (ins.length === 0) {
-        const opt = document.createElement('option');
-        opt.textContent = 'No input devices found';
-        opt.disabled = true;
-        opt.selected = true;
-        inputSel.appendChild(opt);
-        inputSel.disabled = true;
-      } else {
-        ins.forEach(d => {
-          const o = document.createElement('option');
-          o.value = d.index;
-          o.textContent = `${d.name} (inputs: ${d.max_input_channels})`;
-          inputSel.appendChild(o);
-        });
-      }
-
-      // Restore selected output & monitor & input
-      if (selectedOutput !== null && selectedOutput !== undefined) {
-        const opt = Array.from(sel.options).find(o => String(o.value) === String(selectedOutput));
-        if (opt) sel.value = opt.value;
-      } else {
-        if (sel.options.length > 0) sel.selectedIndex = 0;
-      }
-      if (selectedMonitor !== null && selectedMonitor !== undefined) {
-        const optm = Array.from(monitorSel.options).find(o => String(o.value) === String(selectedMonitor));
-        if (optm) monitorSel.value = optm.value;
-      } else {
-        if (monitorSel.options.length > 0) monitorSel.selectedIndex = 0;
-      }
-      if (selectedInput !== null && selectedInput !== undefined) {
-        const opti = Array.from(inputSel.options).find(o => String(o.value) === String(selectedInput));
-        if (opti) inputSel.value = opti.value;
-      } else {
-        if (inputSel.options.length > 0) inputSel.selectedIndex = 0;
-      }
+      // "enabled" without a device does nothing, so don't show it as enabled
+      monitorEnabled = monitorEnabled && selectedMonitor !== null;
+      inputEnabled = inputEnabled && selectedInput !== null;
 
       document.getElementById('monitorToggle').checked = !!monitorEnabled;
       document.getElementById('monitorMsg').textContent = monitorEnabled ? 'Hear Myself enabled' : '';
@@ -1226,6 +1331,7 @@ html = r'''
               importedFiles.splice(idx, 1);
               renderImportedList();
               refresh();
+              if (res.warning) alert('Hotkey saved, but ' + res.warning);
             } else {
               alert('Failed to assign hotkey: ' + (res && res.error ? res.error : 'unknown'));
             }
@@ -1278,8 +1384,10 @@ html = r'''
       document.getElementById('monitorToggle').addEventListener('change', async (ev) => {
         const enabled = ev.target.checked;
         const res = await window.pywebview.api.set_monitor_enabled(enabled);
-        if (!res.ok) alert('Failed to change monitor: ' + (res.error || 'unknown'));
-        else {
+        if (!res.ok) {
+          ev.target.checked = !enabled;
+          alert('Failed to change monitor: ' + (res.error || 'unknown'));
+        } else {
           document.getElementById('monitorMsg').textContent = enabled ? 'Hear Myself enabled' : '';
         }
       });
@@ -1287,14 +1395,17 @@ html = r'''
       // Input device controls
       document.getElementById('inputDevices').addEventListener('change', async ()=>{
         const idx = document.getElementById('inputDevices').value;
-        await window.pywebview.api.set_input_device(idx);
-        document.getElementById('inputMsg').textContent = 'Input device updated';
+        const res = await window.pywebview.api.set_input_device(idx);
+        document.getElementById('inputMsg').textContent = res.ok ? 'Input device updated' : 'Failed: ' + res.error;
       });
       document.getElementById('inputToggle').addEventListener('change', async (ev) => {
         const enabled = ev.target.checked;
         const res = await window.pywebview.api.set_input_enabled(enabled);
-        if (!res.ok) alert('Failed to change input loopback: ' + (res.error || 'unknown'));
-        else {
+        if (!res.ok) {
+          ev.target.checked = !enabled;
+          document.getElementById('inputMsg').textContent = '';
+          alert('Failed to change input loopback: ' + (res.error || 'unknown'));
+        } else {
           document.getElementById('inputMsg').textContent = enabled ? 'Mic enabled' : '';
         }
       });
@@ -1318,6 +1429,7 @@ html = r'''
           }
           setRunningState(true);
           refresh();
+          if (res.failed && res.failed.length) alert('These hotkeys could not be registered: ' + res.failed.join(', '));
         } else {
           const res = await window.pywebview.api.stop();
           if (!res.ok) {

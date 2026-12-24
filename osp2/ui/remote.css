@@ -1,0 +1,33 @@
+/* OSP on a phone, a tablet or another computer. Same looks as the window, sized for fingers. */
+.remote { font-size: 16px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; overscroll-behavior: none; }
+#r { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+#top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; background: linear-gradient(var(--panel), var(--panel2)); border: 1px solid var(--line); border-radius: 12px; padding: 9px; }
+#top > b { font-size: 25px; font-weight: 700; letter-spacing: -.045em; padding-left: 4px; } #top > b i { font-style: normal; font-weight: 300; color: var(--accent); margin-left: 2px; }
+#now { background: var(--lcd); color: var(--lit); border-radius: 6px; height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 11px; position: relative; overflow: hidden; }
+#now span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #now span + span { font-variant-numeric: tabular-nums; flex: none; }
+#now i { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--lit); transform: scaleX(0); transform-origin: left; }
+#top #transport { grid-column: 1 / -1; } #top .tkey { flex: 1; width: auto; height: 58px; touch-action: manipulation; }
+#panes { min-height: 0; display: grid; gap: 8px; }
+.pane { min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.pane h2 { font-size: 19px; margin: 4px 0 8px; } .pane h2:not(:first-child) { margin-top: 20px; }
+#nav { display: flex; gap: 6px; position: relative; } #nav .tab { flex: 1; justify-content: center; min-height: 50px; font-size: 16px; }
+.remote .banks { min-width: 0; overflow-x: auto; scrollbar-width: none; margin: -2px -2px 0; padding: 2px; } .remote .bank { min-width: 46px; height: 44px; flex: 1 0 auto; max-width: none; padding: 0 12px; }
+.remote #grid { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 9px; margin-top: 10px; } .remote .pad { animation: none; } .remote .sticker { padding-right: 8px; font-size: 13.5px; } .remote .body { touch-action: pan-y; }
+.remote .vox { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px 4px; } .remote .vo { min-height: 104px; }
+.remote .tones { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); margin-bottom: 6px; } .remote .tone { min-height: 52px; justify-content: center; padding: 9px 11px; }
+.pad.on .disc { animation: spin 1.4s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } }
+.fd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 9px 0 11px; border-top: 1px solid var(--line); } .fd:first-of-type { border-top: 0; }
+.fd b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fd output { color: var(--dim); font-variant-numeric: tabular-nums; margin-left: 8px; font-size: 14px; font-weight: 400; }
+.fd .mu { min-width: 76px; min-height: 44px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); } .fd .mu[aria-pressed=true] { background: var(--accent); color: var(--on); border-color: var(--accent); }
+.fd input { grid-column: 1 / -1; width: 100%; height: 40px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: pan-y; }
+.fd input::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, transparent calc(var(--v, 0) * 100%), var(--well) 0), linear-gradient(90deg, var(--ok) 72%, #dba400 72% 90%, #e02a00 90%); box-shadow: inset 0 0 0 1px var(--line); }
+.fd input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 38px; margin-top: -13px; border-radius: 6px; background: linear-gradient(90deg, var(--metal1), var(--metal2) 44%, var(--ink) 45% 55%, var(--metal2) 56%, var(--metal1)); box-shadow: 0 0 0 1px rgb(0 0 0 / .35), 0 3px 6px rgb(var(--shadow) / .4); }
+.fd input::-moz-range-track { height: 12px; border-radius: 6px; background: var(--well); } .fd input::-moz-range-thumb { width: 30px; height: 36px; border: 1px solid rgb(0 0 0 / .35); border-radius: 6px; background: var(--metal2); }
+.scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; } .scenes .btn { min-height: 48px; }
+#talk { width: 100%; min-height: 76px; border-radius: 12px; font-size: 19px; font-weight: 600; background: var(--panel2); border: 1px solid var(--line); box-shadow: inset 0 1px var(--hi), 0 3px 0 var(--line); touch-action: none; margin-bottom: 12px; } #talk.on { background: var(--accent); color: var(--on); transform: translateY(2px); box-shadow: none; }
+#gate { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: var(--bg); z-index: 6; } #gate[hidden] { display: none; }
+#gate > div { width: min(400px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px; display: grid; gap: 14px; } #gate h1 { font-size: 26px; line-height: 1.15; }
+#gate input { height: 64px; width: 100%; text-align: center; font-size: 32px; letter-spacing: .22em; font-variant-numeric: tabular-nums; border-radius: 10px; border: 1px solid var(--line); background: var(--well); } #gate .btn { min-height: 52px; font-size: 17px; } #gate [role=alert] { color: var(--accent); font-weight: 600; min-height: 1.4em; }
+@media (min-width: 820px) { #panes { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); } #nav { display: none; } #top { grid-template-columns: auto minmax(0, 1fr) auto; } #top #transport { grid-column: auto; } #top .tkey { width: 70px; } #now { height: 58px; font-size: 19px; } }
+@media (max-width: 819px) { .pane:not(.open) { display: none; } }
+@media (max-height: 460px) and (max-width: 819px) { #top { grid-template-columns: auto minmax(0, 1fr) auto; padding: 5px; } #top #transport { grid-column: auto; } #top .tkey { height: 44px; width: 52px; gap: 2px; font-size: 11px; } #nav .tab { min-height: 40px; padding: 4px; } }

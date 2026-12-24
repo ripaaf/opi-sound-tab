@@ -1,0 +1,431 @@
+"""Measures the engine offline: no devices needed. Run: python tests/test_dsp.py"""
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from osp2.engine import SR, STRIPS, TAP_REC, Engine, resample
+
+T = {}
+
+
+def test(f):
+    T[f.__name__] = f
+    return f
+
+
+def sine(f, sec=1.0, db=-12):
+    t = np.arange(int(sec * SR) // 128 * 128) / SR
+    x = 10 ** (db / 20) * np.sin(2 * np.pi * f * t)
+    return np.stack([x, x], 1).astype(np.float32)
+
+
+def db(x):
+    return 20 * np.log10(np.sqrt(np.mean(np.square(x, dtype=np.float64))) + 1e-12)
+
+
+def tone(x, f):
+    """level of one frequency in dB (0 = full-scale sine) and everything else relative to it"""
+    x = x[-32768:, 0].astype(np.float64) * np.blackman(32768)
+    s = np.abs(np.fft.rfft(x)) ** 2
+    k = int(round(f * 32768 / SR))
+    t = s[max(8, k - 60):k + 61].sum()
+    return 10 * np.log10(t / (0.3046 * 32768 ** 2 / 4) + 1e-20), 10 * np.log10((s[8:].sum() - t + 1e-12) / t + 1e-20)
+
+
+def new(**mic):
+    e = Engine(start=False)
+    e.set('strip', 0, 'routeB', 1)
+    for k, v in mic.items():
+        e.set('strip', 0, k, v)
+    return e
+
+
+@test
+def clean_path():
+    lvl, res = tone(new().test(sine(1000, 2))[1], 1000)
+    assert abs(lvl + 12) < 0.05 and res < -100, (lvl, res)
+    return f'level error {lvl + 12:+.3f} dB, distortion+noise {res:.0f} dB'
+
+
+@test
+def routing():
+    e = new()
+    a, b, c = e.test(sine(1000, .5))
+    assert db(a) < -100 and db(b) > -20 and db(c) < -100
+    return 'mic reaches only the bus it is routed to'
+
+
+@test
+def merge_and_cable_levels():
+    e = new(routeC=.5)
+    for b, v in (('B', .5), ('C', 2)):
+        e.set('strip', 1, 'route' + b, v)
+    _, b, c = e.test(sine(1000, 2), sine(3000, 2))
+    got = [round(tone(x, f)[0] + 12, 2) for x in (b, c) for f in (1000, 3000)]
+    # tone() reads one tone with the other present, so only the level counts here
+    assert all(abs(g - w) < .05 for g, w in zip(got, (0, -6.02, -6.02, 6.02))), got
+    return f'two sources in one mix, each cable at its own level: {got} dB'
+
+
+@test
+def cable_test_signal():
+    e = new()
+    e.load(9, sine(1000, 3, -20))
+    e.play(9, preview=3)
+    a, b, c = e.test(sine(300, 2, -6))
+    lvl, res = tone(b, 1000)
+    assert abs(lvl + 20) < .05 and res < -100 and db(a) < -100 and db(c) < -100, (lvl, res)
+    return f'only the test tone goes into the cable, nothing leaks in ({res:.0f} dB)'
+
+
+@test
+def eq_matches_curve():
+    e = new(eq_on=1, eq3f=1000, eq3g=9, eq3q=1.4, eq6f=8000, eq6g=-6)
+    want = e.eq_curve(0, [1000, 10000])
+    got = [tone(e.test(sine(f, 2))[1], f)[0] + 12 for f in (1000, 10000)]
+    assert all(abs(a - b) < .15 for a, b in zip(want, got)), (want, got)
+    return f'drawn {want}, measured {[round(g, 2) for g in got]}'
+
+
+@test
+def low_cut():
+    e = new(hpf_on=1, hpf=100)
+    r = tone(e.test(sine(50, 2))[1], 50)[0] + 12
+    assert -26 < r < -22, r
+    return f'50 Hz with a 100 Hz low cut: {r:.1f} dB (24 dB/octave)'
+
+
+@test
+def compressor():
+    e = new(comp_on=1, comp_thr=-24, comp_ratio=4, comp_knee=0, comp_att=5, comp_rel=200)
+    r = tone(e.test(sine(1000, 2, -12))[1], 1000)[0]
+    assert abs(r + 21) < 1.2, r
+    return f'-12 dB in, 4:1 above -24 dB gives {r:.1f} dB (ideal -21)'
+
+
+@test
+def gate():
+    e = new(gate_on=1, gate_thr=-40, gate_range=60)
+    q = db(e.test(sine(300, 3, -55))[1][SR * 2:])
+    l = db(e.test(sine(300, 1, -20))[1][SR // 2:])
+    assert q < -100 and abs(l + 23) < .5, (q, l)
+    return f'quiet noise {q:.0f} dB, voice untouched'
+
+
+@test
+def limiter():
+    e = new(gain=12)
+    x = sine(200, 1, -3)
+    x[SR // 2:SR // 2 + 40] = 1
+    p = 20 * np.log10(np.abs(e.test(x)[1]).max())
+    assert p <= -0.99, p
+    return f'12 dB too loud still peaks at {p:.2f} dBFS'
+
+
+@test
+def noise_reduction():
+    rng = np.random.default_rng(1)
+    n = np.repeat(rng.normal(0, .01, (SR * 4 // 128 * 128, 1)), 2, 1).astype(np.float32)
+    e = new(nr_on=1, nr=24)
+    e.test(n)
+    red = db(e.test(n)[1][SR:]) - db(n)
+    keep = tone(e.test(n + sine(440, 4, -18)[:len(n)])[1][:SR], 440)[0]
+    assert red < -15 and keep > -19.5, (red, keep)
+    return f'noise {red:.1f} dB, voice tone kept at {keep:.1f} dB (from -18)'
+
+
+@test
+def pitch():
+    out = []
+    for st in (-12, -5, 4, 7, 12):
+        e = new(fx_on=1, pitch=st)
+        y = e.test(sine(220, 2))[1]
+        f = 220 * 2 ** (st / 12)
+        s = np.abs(np.fft.rfft(y[-65536:, 0] * np.hanning(65536)))
+        got = s.argmax() * SR / 65536
+        assert abs(got - f) < 1.5 and db(y[SR:]) > -18, (st, got, f, db(y[SR:]))
+        out.append(f'{st:+d}: {got:.0f} Hz')
+    return ', '.join(out)
+
+
+def vowel(f0, sec, formants=((700, 90), (1220, 110), (2600, 160))):
+    """someone singing "aah", with a mouth of a known size"""
+    t, x = np.arange(int(sec * SR) // 128 * 128) / SR, 0
+    for k in range(1, int(6000 / f0)):
+        f = k * f0
+        x = x + np.cos(2 * np.pi * f * t + k) / k * np.prod([1 / np.hypot(1 - (f / c) ** 2, f * b / c ** 2) for c, b in formants])
+    return np.repeat((x / np.abs(x).max() * .3)[:, None], 2, 1).astype(np.float32)
+
+
+def talk():
+    """a spoken sentence from the voice that is built into Windows"""
+    f = Path(tempfile.gettempdir()) / 'osp-test-voice.wav'
+    if not f.is_file():
+        subprocess.run(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                        f"$s.SetOutputToWaveFile('{f}', (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(48000, 'Sixteen', 'Mono'))); "
+                        "$s.Speak('Hello my friends, are you ready to play tonight? I really think we should practice a little more.')"], check=True)
+    import soundfile as sf
+    x = sf.read(f, dtype='float32')[0]
+    return np.repeat((x * .06 / x.std())[:len(x) // 128 * 128, None], 2, 1)
+
+
+@test
+def human_voice():
+    """Pitch and mouth size move separately, whoever is talking."""
+    out = []
+    for f0, aim, form, want in ((110, 220, 0, 1), (110, 220, 4, 2 ** (4 / 12)), (200, 100, -4, 2 ** (-4 / 12))):
+        e = new(fx_on=1, human=1, aim=aim, form=form)
+        x = vowel(f0, 3 if f0 == 110 else 25)  # the engine remembers how high the last person talked, and forgets slowly
+        y = e.test(x)[1][-65536:, 0] * np.hanning(65536)
+        s, f = np.abs(np.fft.rfft(y)), np.fft.rfftfreq(65536, 1 / SR)
+        ac = np.fft.irfft(s ** 2)
+        lag = 60 + ac[60:900].argmax()
+        def env(q, base):  # the shape that the mouth gives, read at the harmonics
+            k = np.arange(1, int(4500 / base)) * base
+            return np.interp(np.arange(np.log2(400), np.log2(4000), .02), np.log2(k), [20 * np.log10(q[abs(f - c) < base / 4].max() + 1e-9) for c in k])
+        a, b = env(np.abs(np.fft.rfft(x[-65536:, 0] * np.hanning(65536))), f0), env(s, aim)
+        sh = max(range(-30, 31), key=lambda k: np.corrcoef(a[max(0, -k):len(a) - max(0, k)], b[max(0, k):len(b) - max(0, -k)])[0, 1])
+        out.append((round(SR / lag), round(sh * .02 * 12, 1), round(db(y) - db(x[-65536:, 0] * np.hanning(65536)), 1)))
+        assert abs(SR / lag / aim - 1) < .03 and abs(sh * .02 * 12 - 12 * np.log2(want)) < 1.6 and abs(out[-1][2]) < 4, (f0, aim, form, out)
+    return f'pitch, mouth, level: {out}'
+
+
+@test
+def whisper_and_monotone():
+    e = new(fx_on=1, human=1, breath=1)
+    y = e.test(vowel(120, 2))[1][-32768:, 0]
+    s = np.abs(np.fft.rfft(y * np.hanning(32768))) ** 2
+    f = np.fft.rfftfreq(32768, 1 / SR)
+    b = (f > 500) & (f < 1500)
+    flat = np.exp(np.mean(np.log(s[b]))) / s[b].mean()
+    assert flat > .1 and db(y) > -40, (flat, db(y))
+    return f'a whisper has no tone left (flatness {flat:.2f})'
+
+
+@test
+def voice_isolation():
+    own, rng = talk(), np.random.default_rng(4)
+    keys = np.zeros((SR * 4 // 128 * 128, 2), np.float32)
+    for t in np.arange(.2, 3.7, .17):
+        n, i = np.arange(3000), int(t * SR)
+        keys[i:i + 3000] += (.12 * (np.exp(-n / 80) * rng.normal(0, 1, 3000) + .6 * np.exp(-n / 400) * np.sin(2 * np.pi * 240 * n / SR)))[:, None]
+    fan = (rng.normal(0, .02, (len(keys), 1)) * [1, 1]).astype(np.float32)
+    e = new(iso_on=1)
+    y = e.test(own)[1]
+    d = np.fft.irfft(np.fft.rfft(y[:, 0], 2 ** 20) * np.conj(np.fft.rfft(own[:, 0], 2 ** 20)))[:4800].argmax()
+    keep = db(y) - db(own)
+    left = [round(db(e.test(n)[1][SR:]) - db(n)) for n in (keys, fan)]
+    mix = e.test(own + np.resize(keys, own.shape))[1]
+    talk_ = np.convolve(own[:, 0] ** 2, np.ones(960) / 960, 'same') > 1e-3
+    err = db(mix[d:, 0][talk_[:len(own) - d]]) - db(own[:len(own) - d, 0][talk_[:len(own) - d]])
+    assert abs(keep) < 1.5 and max(left) < -40 and abs(err) < 1.5 and d < 2400, (keep, left, err, d)
+    return f'keyboard {left[0]} dB, fan {left[1]} dB, voice {keep:+.1f} dB, delay {d / 48:.0f} ms'
+
+
+@test
+def whispers_stay():
+    """A whisper is only hiss, but shaped by the mouth. It has to pass, steady hiss and clicks must not."""
+    rng = np.random.default_rng(8)
+    own = talk()[:, 0]
+    n, w = len(own), np.hanning(1025)[:-1]
+    x = np.zeros(n)
+    for i in range(0, n - 1024, 256):  # the mouth of real words, moving hiss instead of a voice
+        s = np.log(np.abs(np.fft.rfft(own[i:i + 1024] * w)) + 1e-5)
+        c = np.fft.irfft(s)
+        c[60:-60] = 0
+        f = np.fft.rfftfreq(1024, 1 / SR)
+        shape = np.exp(np.fft.rfft(c).real) * np.clip(f / 500, .1, 8) ** .9
+        x[i:i + 1024] += w * np.fft.irfft(np.fft.rfft(rng.normal(0, 1, 1024)) * shape)
+    x *= .02 / x.std()
+    t = np.arange(n) / SR
+    room = rng.normal(0, .0002, n)
+    st = lambda y: np.stack([y, y], 1).astype(np.float32)
+    level = lambda y: 10 * np.log10(np.mean(y[:len(y) // 480 * 480].reshape(-1, 480) ** 2, 1) + 1e-12)
+
+    def kept(**p):  # share of the whispered moments that come out, the network is 42 ms late
+        y = new(iso_on=1, **p).test(st(np.append(x + room, np.zeros(2048))))[1][2016:, 0]
+        a, b = level(x), level(y)[:len(level(x))]
+        loud = a > np.percentile(a, 95) - 20
+        return np.mean(b[loud] > a[loud] - 10)
+    on, off = kept(whis=1), kept(whis=0)
+    hiss = np.where(t > 2, rng.normal(0, .02, n), 0)
+    left = db(new(iso_on=1, whis=1).test(st(hiss + room))[1][SR * 3:]) - db(hiss[SR * 3:])
+    assert on > .85 and off < .5 and left < -40, (on, off, left)
+    return f'{on:.0%} of a whisper comes through (without this {off:.0%}), hiss that starts suddenly {left:.0f} dB'
+
+
+@test
+def hard_tune():
+    e = new(fx_on=1, tune=1, key=0, scale=1)
+    y = e.test(sine(450, 3))[1]
+    s = np.abs(np.fft.rfft(y[-65536:, 0] * np.hanning(65536)))
+    got = s.argmax() * SR / 65536
+    assert abs(got - 440) < 2.5, got
+    return f'450 Hz pulled to {got:.1f} Hz (A = 440)'
+
+
+@test
+def effects_stay_sane():
+    rng = np.random.default_rng(2)
+    n = rng.normal(0, .2, (SR * 3 // 128 * 128, 2)).astype(np.float32)
+    e = new(fx_on=1, ring=1, drive=1, crush=1, phone=1, chorus=1, echo_on=1, echo_fb=.92, echo_mix=1, rev_on=1,
+            rev_mix=1, rev_decay=10, rev_size=1, iso_on=1, human=1, rough=1, vib=1, breath=.5, bright=1, form=9, gate_on=1, eq_on=1, ds_on=1, comp_on=1, pitch=7, tune=.5)
+    p = max(np.abs(o).max() for o in e.test(n))
+    y = e.test(np.zeros_like(n))[1]
+    assert np.isfinite(y).all() and p <= .9, p
+    return f'everything at maximum: finite, peak {p:.2f}'
+
+
+@test
+def reverb_tail():
+    e = new(rev_on=1, rev_mix=1, rev_decay=1.0, rev_damp=0)
+    x = np.zeros((SR * 2 // 128 * 128, 2), np.float32)
+    x[:2000] = np.random.default_rng(3).normal(0, .3, (2000, 2))
+    y = e.test(x)[1]
+    d = db(y[SR // 2:SR // 2 + 4800]) - db(y[SR:SR + 4800])
+    assert 22 < d < 40, d
+    return f'falls {d * 2:.0f} dB per second when set to 60'
+
+
+@test
+def pads_play():
+    e = Engine(start=False)
+    e.set('strip', 2, 'routeA', 1)
+    z = np.zeros((SR // 128 * 128, 2), np.float32)
+    e.load(5, sine(500, .5))
+    a, b = e.play(5), e.play(5)
+    n = len(e.voices())
+    y = e.test(z)[0]
+    assert a > 0 and b > a and n == 2 and not e.voices()
+    assert abs(tone(np.pad(y[:SR // 2], ((40000, 0), (0, 0))), 500)[0]) < 20 and db(y[SR * 3 // 4:]) < -100
+    e.play(5, loop=True)
+    y = e.test(z)[0]
+    assert len(e.voices()) == 1 and np.abs(np.diff(y[SR // 4:, 0])).max() < .03, np.abs(np.diff(y[SR // 4:, 0])).max()
+    e.stop(slot=5, fade=480)
+    y = e.test(z)[0]
+    assert not e.voices() and np.abs(np.diff(y[:, 0])).max() < .03
+    return 'overlap, loop without clicks, faded stop'
+
+
+@test
+def private_preview():
+    e = Engine(start=False)
+    for b in 'ABC':
+        e.set('strip', 2, 'route' + b, 1)
+    e.load(1, sine(500, .5))
+    e.play(1, preview=True)
+    a, b, _ = e.test(np.zeros((12800, 2), np.float32))
+    assert db(a) > -20 and db(b) < -100
+    return 'preview is heard in headphones, never on stream'
+
+
+@test
+def recording_mix():
+    """The case this is for: a call that only goes to the recorder. Mic 1 kHz, call 3 kHz."""
+    e = new(routeR=1)
+    e.set('strip', 1, 'routeR', 1)
+    e.set('global', 0, 'tap1', TAP_REC)
+    a, b, c = e.test(sine(1000, 2), sine(3000, 2))
+    r = e.tap_last(1, 1)
+    got = [round(tone(r, f)[0] + 12, 2) for f in (1000, 3000)]
+    assert max(map(abs, got)) < .05 and tone(b, 3000)[0] < -90 and abs(tone(b, 1000)[0] + 12) < .05 and db(a) < -100 and db(c) < -100, got
+    return f'both voices are recorded at {got} dB, other people and headphones get nothing of the call'
+
+
+@test
+def output_as_source():
+    """B (mic) comes back in on source 1, goes to D, and from there over source 3 to the recording."""
+    e = new()
+    for strip, bus, to in ((1, 1, 'D'), (3, 3, 'R')):
+        assert e.dll.osp_feed({1: 1, 3: 2}[strip], bus) == 0
+        e.set('strip', strip, 'route' + to, 1)
+    out = {}
+    for name, tap in (('D', 16), ('R', TAP_REC)):
+        e.set('global', 0, 'tap1', tap)
+        a, b, c = e.test(sine(1000, 2))
+        out[name] = tone(e.tap_last(1, 1), 1000)
+    assert all(abs(l + 12) < .05 and r < -95 for l, r in out.values()) and abs(tone(b, 1000)[0] + 12) < .05 and db(a) < -100, out
+    assert e.dll.osp_feed(1, 6) == -1 and e.dll.osp_feed(0, 1) == -1
+    e.dll.osp_feed(1, -1)
+    e.test(sine(1000, 1))
+    assert db(e.tap_last(1, .5)) < -100
+    return f'through two outputs and back: level error {out["R"][0] + 12:+.3f} dB, noise {out["R"][1]:.0f} dB'
+
+
+@test
+def preview_stays_private():
+    """Headphones used as a source again: the pads travel on, what you preview for yourself does not."""
+    e = Engine(start=False)
+    e.set('strip', 2, 'routeA', 1)
+    e.dll.osp_feed(1, 0)
+    e.set('strip', 1, 'routeB', 1)
+    e.load(1, sine(500, 1))
+    e.load(3, sine(2000, 1))
+    e.play(1, preview=True)
+    e.play(3)
+    a, b, _ = e.test(np.zeros((44800, 2), np.float32))
+    assert abs(tone(a, 500)[0] + 12) < .1 and abs(tone(b, 2000)[0] + 12) < .1 and tone(b, 500)[0] < -80, (tone(a, 500), tone(b, 2000), tone(b, 500))
+    return 'pads go on to the stream, the preview does not'
+
+
+@test
+def ducking():
+    e = new()
+    e.set('strip', 1, 'routeB', 1)
+    e.set('strip', 1, 'duck', 12)
+    y = e.test(sine(200, 1, -20), sine(3000, 1, -20))[1]
+    r = tone(y, 3000)[0]
+    assert abs(r + 32) < 1, r
+    return f'music drops {-20 - r:.0f} dB while talking'
+
+
+@test
+def file_resampler():
+    e = Engine(start=False)
+    t = np.arange(88200) / 44100
+    x = np.repeat(.5 * np.sin(2 * np.pi * 1000 * t)[:, None], 2, 1).astype(np.float32)
+    y = resample(e.dll, x, 44100)
+    r = tone(y[4000:-4000], 1000)[1]
+    x = np.repeat(.5 * np.sin(2 * np.pi * 30000 * np.arange(192000) / 96000)[:, None], 2, 1).astype(np.float32)
+    alias = db(resample(e.dll, x, 96000)[2000:-2000])
+    assert r < -85 and alias < -75, (r, alias)
+    return f'44.1 to 48 kHz artefacts {r:.0f} dB, aliasing {alias:.0f} dB'
+
+
+@test
+def loudness():
+    e = new()
+    e.test(sine(1000, 1, -20))
+    l = e.meters()[len(STRIPS) * 5 + 4 + 3]
+    assert abs(l + 20) < .3, l
+    return f'-20 dBFS stereo 1 kHz reads {l:.1f} LUFS'
+
+
+@test
+def speed():
+    import time
+    e = new(iso_on=1, gate_on=1, eq_on=1, ds_on=1, comp_on=1, fx_on=1, human=1, aim=300, form=5, breath=.3, tune=.5, chorus=.5, muff=.3, echo_on=1, rev_on=1)
+    t = time.perf_counter()
+    e.test(sine(200, 10))
+    pct = (time.perf_counter() - t) * 10
+    assert pct < 25, pct
+    return f'every effect on uses {pct:.1f}% of one core'
+
+
+if __name__ == '__main__':
+    if len(sys.argv) > 1:  # each test runs in its own process, because the engine keeps global state
+        print(T[sys.argv[1]]())
+        sys.exit()
+    go = lambda n: subprocess.Popen([sys.executable, __file__, n], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    jobs = {n: go(n) for n in T if n != 'speed'}
+    bad = 0
+    for n in T:
+        p = jobs.get(n) or go(n)  # speed runs last and alone, or it would measure the other tests
+        o, err = p.communicate()
+        bad += p.returncode != 0
+        print(('ok   ' if p.returncode == 0 else 'FAIL ') + f'{n:20}', (o or err).strip().splitlines()[-1])
+    sys.exit(bool(bad))
