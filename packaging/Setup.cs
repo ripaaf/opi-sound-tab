@@ -16,7 +16,6 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("OSP 2 Setup")]
 [assembly: AssemblyProduct("OSP 2")]
-[assembly: AssemblyVersion("3.3.0.0")]
 
 static class Setup {
     const string Name = "OSP 2", Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OSP2";
@@ -33,7 +32,7 @@ static class Setup {
     }
     static string Menu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Name + ".lnk"); } }
     static string Desk { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Name + ".lnk"); } }
-    // The cable is VB-CABLE by VB-Audio. This installer does not install it: OSP opens VB-Audio's own setup afterwards.
+    // The cable is VB-CABLE by VB-Audio. It is not in this installer: OSP gets it from VB-Audio afterwards and opens their own setup.
     public static bool HasCable { get { using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\VBAudioVACMME")) return k != null; } }
     public static string Exe(string dir) { return Path.Combine(dir, "app", "OSP2.exe"); }
 
@@ -67,7 +66,8 @@ static class Setup {
         foreach (var p in Process.GetProcessesByName("OSP2")) {
             try {
                 if (!string.Equals(p.MainModule.FileName, Exe(dir), StringComparison.OrdinalIgnoreCase)) continue;
-                p.CloseMainWindow(); // lets it save first
+                EventWaitHandle quit; // it may be hidden near the clock. Before 3.3.1 there is only the window
+                if (EventWaitHandle.TryOpenExisting(@"Local\OSP2-quit", out quit)) quit.Set(); else p.CloseMainWindow(); // lets it save first
                 if (!p.WaitForExit(12000)) { p.Kill(); p.WaitForExit(3000); }
             } catch (System.ComponentModel.Win32Exception) { } catch (InvalidOperationException) { }
         }
@@ -116,7 +116,7 @@ static class Setup {
         Link(Menu, Exe(dir));
         if (desktop) Link(Desk, Exe(dir));
         using (var k = Registry.CurrentUser.CreateSubKey(Key)) {
-            k.SetValue("DisplayName", Name); k.SetValue("DisplayVersion", "3.3.0"); k.SetValue("Publisher", "OpiSoundTab");
+            k.SetValue("DisplayName", Name); k.SetValue("DisplayVersion", Version.Now); k.SetValue("Publisher", "OpiSoundTab");
             k.SetValue("DisplayIcon", Exe(dir)); k.SetValue("InstallLocation", dir);
             k.SetValue("UninstallString", "\"" + un + "\""); k.SetValue("QuietUninstallString", "\"" + un + "\" /S");
             k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);
@@ -150,6 +150,7 @@ static class Setup {
             if (Directory.Exists(p)) Retry(() => Directory.Delete(p, true));
         }
         Retry(() => File.Delete(Path.Combine(dir, "Uninstall.exe")));
+        File.Delete(Path.Combine(dir, "no-startup"));
         if (!Directory.EnumerateFileSystemEntries(dir).Any()) try { Directory.Delete(dir); } catch (IOException) { }
         foreach (var l in new[] { Menu, Desk }) if (File.Exists(l)) File.Delete(l);
         using (var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) { // only when it starts this copy
@@ -166,7 +167,7 @@ static class Setup {
 class Window : Form {
     readonly string dir;
     readonly Button go = new Button();
-    readonly CheckBox desk = new CheckBox(), cable = new CheckBox();
+    readonly CheckBox desk = new CheckBox(), cable = new CheckBox(), auto = new CheckBox();
     readonly Label by = new Label();
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
     float angle, shown;
@@ -176,17 +177,19 @@ class Window : Form {
 
     public Window(string d) {
         dir = d;
-        Text = "OSP 2 Setup"; ClientSize = new Size(560, 320); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
+        Text = "OSP 2 Setup"; ClientSize = new Size(560, 346); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen; DoubleBuffered = true; BackColor = Color.FromArgb(228, 231, 236);
         Font = new Font("Bahnschrift", 10f); AutoScaleMode = AutoScaleMode.None;
         Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
-        go.Text = "Install"; go.SetBounds(368, 254, 168, 44); go.FlatStyle = FlatStyle.Flat; go.FlatAppearance.BorderSize = 0;
+        go.Text = "Install"; go.SetBounds(368, 268, 168, 44); go.FlatStyle = FlatStyle.Flat; go.FlatAppearance.BorderSize = 0;
         go.BackColor = Color.FromArgb(207, 47, 8); go.ForeColor = Color.White; go.Font = new Font("Bahnschrift", 13f); go.Click += Click_;
-        desk.Text = "Desktop shortcut"; desk.Checked = true; desk.SetBounds(24, 240, 300, 26);
-        cable.Text = "Add a virtual cable, so others can hear OSP"; cable.Checked = true; cable.SetBounds(24, 268, 330, 26);
-        by.Text = "VB-CABLE by VB-Audio, donationware, www.vb-cable.com"; by.Font = new Font("Bahnschrift", 8.5f); by.ForeColor = Color.FromArgb(74, 82, 98); by.SetBounds(41, 294, 320, 18);
+        desk.Text = "Desktop shortcut"; desk.Checked = true; desk.SetBounds(24, 240, 320, 26);
+        auto.Text = "Start with Windows, next to the clock"; auto.Checked = true; auto.SetBounds(24, 266, 320, 26);
+        if (!File.Exists(Setup.Exe(dir))) Controls.Add(auto); // an update keeps what was chosen before
+        cable.Text = "Add a virtual cable, so others can hear OSP"; cable.Checked = true; cable.SetBounds(24, 292, 330, 26);
+        by.Text = "VB-CABLE by VB-Audio, donationware, www.vb-cable.com"; by.Font = new Font("Bahnschrift", 8.5f); by.ForeColor = Color.FromArgb(74, 82, 98); by.SetBounds(41, 318, 320, 18);
         Controls.Add(go); Controls.Add(desk);
-        if (Setup.HasCable) { cable.Checked = false; desk.SetBounds(24, 264, 300, 26); } else { Controls.Add(cable); Controls.Add(by); } AcceptButton = go;
+        if (Setup.HasCable) { cable.Checked = false; desk.SetBounds(24, 254, 320, 26); auto.SetBounds(24, 282, 320, 26); } else { Controls.Add(cable); Controls.Add(by); } AcceptButton = go;
         clock.Interval = 16; clock.Tick += (s, e) => { if (busy || done) angle += busy ? 9 : 2; else angle += 1; shown += (target - shown) * .15f; Invalidate(new Rectangle(0, 0, 560, 245)); };
         clock.Start();
         FormClosing += (s, e) => { if (busy) e.Cancel = true; };
@@ -194,11 +197,11 @@ class Window : Form {
 
     void Click_(object s, EventArgs e) {
         if (done) { Process.Start(new ProcessStartInfo(Setup.Exe(dir), cable.Checked ? "--add-cable" : "") { UseShellExecute = true }); Close(); return; }
-        busy = true; go.Enabled = false; desk.Enabled = false; cable.Enabled = false; text = "Installing";
-        bool link = desk.Checked;
+        busy = true; go.Enabled = false; desk.Enabled = false; cable.Enabled = false; auto.Enabled = false; text = "Installing";
+        bool link = desk.Checked, quiet = Controls.Contains(auto) && !auto.Checked;
         new Thread(() => {
             string error = null;
-            try { Setup.Install(dir, link, p => target = p); } catch (Exception x) { error = x.Message; }
+            try { Setup.Install(dir, link, p => target = p); if (quiet) File.WriteAllText(Path.Combine(dir, "no-startup"), ""); } catch (Exception x) { error = x.Message; }
             BeginInvoke((Action)(() => {
                 busy = false; go.Enabled = true;
                 if (error != null) { text = "Not installed"; target = 0; go.Text = "Try again"; MessageBox.Show(this, error, "OSP 2", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }

@@ -45,7 +45,10 @@ def already_running(quiet=False):
         return False
     if quiet:
         return True
+    from osp2 import tray
     for _ in range(40):
+        if tray.signal(tray.SHOW):
+            return True
         h = ctypes.c_void_p(find_window())
         if h:
             u.ShowWindow(h, 9) if u.IsIconic(h) else None
@@ -124,11 +127,12 @@ def start_log(root):
     ctypes.windll.kernel32.RegisterApplicationRestart('--again', 8)
 
 
-def prepare_window(dll, box):
+def prepare_window(dll, box, icon, app):
     """Own title bar, a page that recovers, and less memory while minimised. Everything here is optional: without it OSP has a normal window."""
     from webview.platforms import edgechromium, winforms
     Edge, Form = edgechromium.EdgeChrome, winforms.BrowserView.BrowserForm
     init, ready = Edge.__init__, Edge.on_webview_ready
+    tray_wanted = lambda: not app() or app()._s['tray']
 
     def new_init(self, form, window, cache_dir):
         init(self, form, window, cache_dir)
@@ -139,13 +143,22 @@ def prepare_window(dll, box):
                 box['framed'] = dll.osp_frame(box['hwnd']) == 0
                 form.WindowState = small  # a start as a minimised window is forgotten when the frame changes
             form.Resize += lambda *_: rest(self, form)
+            form.VisibleChanged += lambda *_: rest(self, form)
         except Exception as e:
             print('[window] normal title bar:', e)
-
-    def rest(self, form):
         try:
-            low = str(form.WindowState) == 'Minimized'
-            if self.webview.Visible == low:
+            from osp2.tray import Tray
+            box['tray'] = Tray(form, icon, app)
+            box['tray'].before_hiding = lambda: rest(self, form, True)
+        except Exception as e:  # then closing the window ends OSP, as before
+            print('[tray]', e)
+
+    def rest(self, form, low=None):
+        try:
+            if low is None:
+                low = str(form.WindowState) == 'Minimized' or not form.Visible
+            if box.get('resting', False) != low:  # a hidden window says of everything in it that it is hidden, so this is remembered here
+                box['resting'] = low
                 self.webview.Visible = not low
                 core = self.webview.CoreWebView2
                 if core:
@@ -167,7 +180,10 @@ def prepare_window(dll, box):
         ready(self, sender, args)
         if str(self.form.WindowState) == 'Minimized':  # it started this way: the page has to be told once that nobody sees it
             self.webview.Visible = True
+            box['resting'] = False
             rest(self, self.form)
+            if 'tray' in box and tray_wanted():
+                box['tray'].hide()
 
     def failed(self, a):
         kind = str(a.ProcessFailedKind)
@@ -178,6 +194,8 @@ def prepare_window(dll, box):
             self.webview.Reload()
         elif 'BrowserProcessExited' in kind:
             box['browser_gone'] = True
+            if 'tray' in box:
+                box['tray'].quitting = True
             self.form.Close()
 
     Edge.__init__, Edge.on_webview_ready = new_init, new_ready
@@ -229,6 +247,7 @@ def main():
                 time.sleep(.05)
             app._hwnd, app._framed = box.get('hwnd', 0), box.get('framed', False)
             app._window = state.get('win')
+            app._tray = box.get('tray')
             app._ask_cable = '--add-cable' in sys.argv
             hub.attach(app, Bridge(app))
             app._begin()
@@ -245,7 +264,7 @@ def main():
         from webview.platforms import winforms
         if winforms.renderer != 'edgechromium':
             raise ImportError('WebView2 is not installed')
-        prepare_window(load_dll(), box)
+        prepare_window(load_dll(), box, ui / 'icon.ico', lambda: state.get('app'))
         state['win'] = win = webview.create_window(TITLE, hub.url, width=1360, height=890, min_size=(980, 670), background_color=COLORS[hub.look], minimized=small)
         webview.start(debug=bool(os.environ.get('OSP2_DEBUG')), icon=str(ui / 'icon.ico'), private_mode=True)
         opened = win.native is not None and not box.get('browser_gone')

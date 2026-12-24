@@ -1,17 +1,20 @@
-"""The virtual cable that comes with OSP: VB-CABLE by VB-Audio, untouched.
+"""The virtual cable that OSP can install: VB-CABLE by VB-Audio.
 
-Windows only loads sound drivers that Microsoft has signed, so OSP cannot bring a cable of its own. VB-Audio allows to
-pass VB-CABLE on together with another program (https://vb-audio.com/Services/licensing.htm), as long as everybody can see
-where it comes from and that it is donationware. So the package stays as it is, VB-Audio's own setup installs it, and
-OSP only gives it another name afterwards."""
+Windows only loads sound drivers that Microsoft has signed, so OSP cannot bring a cable of its own. OSP contains nothing of VB-CABLE.
+When the user asks for it, the untouched package comes from VB-Audio's site, VB-Audio's own setup installs it, and OSP only gives
+the cable another name afterwards. It is donationware, and OSP says so: https://vb-audio.com/Services/licensing.htm"""
 import ctypes
 import hashlib
+import io
 import shutil
+import urllib.request
 import zipfile
 from ctypes import wintypes
 from pathlib import Path
 
 PACK = 'VBCABLE_Driver_Pack46.zip'
+URL = f'https://download.vb-audio.com/Download_CABLE/{PACK}'
+BIGGEST = 20 << 20
 SHA256 = 'bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90'
 SETUP = 'VBCABLE_Setup_x64.exe'
 TAIL = '(VB-Audio Virtual Cable)'
@@ -24,21 +27,43 @@ class Info(ctypes.Structure):
                 ('hot', wintypes.DWORD), ('icon', wintypes.HANDLE), ('process', wintypes.HANDLE)]
 
 
+def fetch(to, opener=urllib.request.urlopen):
+    """The package from VB-Audio's own site, or the copy that is already here. Used only if it is exactly the one OSP was tested with."""
+    to = Path(to)
+    good = lambda data: hashlib.sha256(data).hexdigest() == SHA256
+    try:
+        if good(to.read_bytes()):
+            return to
+    except OSError:
+        pass
+    try:
+        with opener(urllib.request.Request(URL, headers={'User-Agent': 'OSP2'}), timeout=30) as r:
+            data = r.read(BIGGEST + 1)
+    except (OSError, ValueError) as e:
+        print('[cable]', repr(e))
+        raise ValueError('OSP could not get the cable from vb-audio.com. Is the internet on?') from None
+    if not good(data):  # VB-Audio may have a newer one
+        raise ValueError('The cable on vb-audio.com is not the one OSP knows, so it was not used. Install it yourself from www.vb-cable.com, then choose "Plug one in" under Cables.')
+    try:
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_bytes(data)
+    except OSError as e:
+        raise ValueError(f'The cable could not be saved: {e}') from None
+    return to
+
+
 def unpack(pack, to):
-    """The setup, fresh from the checked package. It stays there, because the same program removes the cable again."""
+    """The setup, fresh from the package that fetch() checked. It stays there, because the same program removes the cable again."""
+    to = Path(to)
     try:
         data = Path(pack).read_bytes()
-    except OSError:
-        raise ValueError('This copy of OSP came without the cable. Get it from vb-cable.com.') from None
-    if hashlib.sha256(data).hexdigest() != SHA256:
-        raise ValueError('The cable package is damaged. Download OSP again.')
-    to = Path(to)
-    shutil.rmtree(to, ignore_errors=True)
-    try:
+        if hashlib.sha256(data).hexdigest() != SHA256:
+            raise ValueError('The cable package is damaged. Try again.')
+        shutil.rmtree(to, ignore_errors=True)
         to.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(pack) as z:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
             z.extractall(to)
-    except OSError as e:
+    except (OSError, zipfile.BadZipFile) as e:
         raise ValueError(f'The setup of the cable could not be unpacked: {e}') from None
     return to / SETUP
 

@@ -11,8 +11,9 @@ assert s.look() is None and not s.begin({'start_min': True})
 print('ok   not offered when OSP runs from its source code')
 s.NAME = 'OSP 2 self-test'
 tmp = Path(tempfile.mkdtemp())
-one, two = tmp / 'A b' / 'OSP2 --x.exe', tmp / 'OSP2.exe'
+one, two = tmp / 'A b' / 'OSP2 --x.exe', tmp / 'app' / 'OSP2.exe'
 one.parent.mkdir()
+two.parent.mkdir()
 one.touch()
 two.touch()
 here = [str(one)]
@@ -30,6 +31,10 @@ try:
     s.switch(False)
     assert not s.begin(d) and not s.look()['on']
     print('ok   on by itself the first time, and off stays off')
+    (tmp / 'no-startup').touch()  # the switch in the installer was off
+    fresh = {'start_min': True}
+    assert not s.begin(fresh) and fresh['start_asked'] and not s.look()['on']
+    print('ok   the answer in the installer counts')
     s.switch(True, False)
     assert s._read(s.RUN) == f'"{one}" --startup'
     windows(3)

@@ -1,0 +1,91 @@
+# Builds both files of a release from the source code. With a SignPath project they are signed as well.
+name: Build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install the libraries
+        run: python -m pip install --disable-pip-version-check -r requirements-build.txt
+      - name: Build the program
+        shell: powershell
+        run: ./build.ps1 -Step programs
+      - name: Check that it starts
+        shell: powershell
+        run: |
+          $ver = [regex]::Match((Get-Content -Raw osp2\__init__.py), "__version__ = '([\d.]+)'").Groups[1].Value
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne "v$ver") { throw "The tag does not fit version $ver" }
+          foreach ($exe in 'dist\OSP2-Portable.exe', 'build\folder\app\OSP2.exe') {
+            $p = Start-Process $exe "--self-test=$ver" -PassThru -Wait
+            if ($p.ExitCode) { throw "$exe did not start: $($p.ExitCode)" }
+          }
+      - name: Check the logic
+        run: python tests/test_app.py
+      - name: Collect what gets signed
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force sign | Out-Null
+          Copy-Item dist\OSP2-Portable.exe, build\folder\app\OSP2.exe, build\folder\app\Uninstall.exe, build\folder\app\_internal\osp2\bin\osp_engine.dll sign
+      - id: programs
+        uses: actions/upload-artifact@v7
+        with:
+          name: programs-unsigned
+          path: sign
+      - name: Sign the program
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: opi-sound-tab
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.programs.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 1200
+          output-artifact-directory: signed
+      - name: Put the signed files back
+        if: env.SIGN == 'true'
+        shell: powershell
+        run: |
+          Copy-Item signed\OSP2-Portable.exe dist
+          Copy-Item signed\OSP2.exe, signed\Uninstall.exe build\folder\app
+          Copy-Item signed\osp_engine.dll build\folder\app\_internal\osp2\bin
+      - name: Build the installer
+        shell: powershell
+        run: ./build.ps1 -Step installer
+      - id: installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-unsigned
+          path: dist/OSP2-Setup.exe
+      - name: Sign the installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: opi-sound-tab
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.installer.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 1200
+          output-artifact-directory: dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OSP2
+          path: |
+            dist/OSP2-Portable.exe
+            dist/OSP2-Setup.exe

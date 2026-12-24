@@ -1,5 +1,11 @@
 # OSP 2 (OpiSoundTab)
 
+**OSP 2 is a free, open source soundboard, voice studio and mixer for Windows 10 and 11.** Play sounds with hotkeys in calls, streams and games, clean up your microphone (noise, echo, other voices), change your voice, route sound between programs with drag-and-drop cables, and record all of it. Everything runs on your own computer. The app is in English, this guide is in Indonesian.
+
+[Download](https://github.com/ripaaf/opi-sound-tab/releases/latest) · [Code signing policy](#code-signing-policy) · [Privacy policy](#privacy-policy) · [Licences](THIRD_PARTY.md)
+
+---
+
 Soundboard, voice studio, dan mixer untuk Windows 10/11.
 
 ## Pasang
@@ -19,7 +25,7 @@ Saat pertama dibuka, OSP mengatur headphone, mic, dan kabel virtual langkah demi
 2. OSP menamai kabelnya `OSP Virtual Cable` dan mencolokkannya ke **B Stream**. Kalau Windows minta restart, OSP melanjutkannya sendiri setelah itu.
 3. Di Discord, OBS, atau game: pilih `OSP Virtual Cable Output` sebagai microphone.
 
-Kabelnya adalah [VB-CABLE](https://www.vb-cable.com) buatan VB-Audio, disertakan utuh tanpa diubah. VB-CABLE itu donationware: gratis dipakai, dan kalau kamu suka, dukung pembuatnya di situsnya. Sudah punya VB-CABLE? Pilih `CABLE Input` di **B Stream**, lalu `CABLE Output` di Discord.
+Kabelnya adalah [VB-CABLE](https://www.vb-cable.com) buatan VB-Audio. OSP mengunduhnya langsung dari situs VB-Audio saat kamu minta (1,3 MB), jadi tidak ada di dalam OSP. VB-CABLE itu donationware: gratis dipakai, dan kalau kamu suka, dukung pembuatnya di situsnya. Sudah punya VB-CABLE? Pilih `CABLE Input` di **B Stream**, lalu `CABLE Output` di Discord.
 
 ## Cables: atur jalur suara
 
@@ -35,12 +41,12 @@ Kabelnya adalah [VB-CABLE](https://www.vb-cable.com) buatan VB-Audio, disertakan
 - **Use as source**: hasil campuran satu output muncul lagi di kiri, jadi bisa diteruskan ke output lain. Tidak perlu kabel virtual. OSP menolak kabel yang membuat suara berputar dan melengking.
 - **Recording**: soket di kanan yang tidak terdengar siapa pun, hanya direkam. Apa yang dicolok ke sini masuk ke rekaman.
 - **Rename a cable**: mengganti nama kabel virtual yang sudah terpasang, supaya gampang dikenali di Discord. Hanya namanya yang berubah. **Back to ...** mengembalikan nama lama.
-- **Add a virtual cable**: memasang kabel bawaan OSP. Windows hanya bisa punya satu VB-CABLE, kabel tambahan ada di situs VB-Audio. Untuk mencopotnya, jalankan `VBCABLE_Setup_x64.exe` sebagai administrator di `~/.osp2/vb-cable`, lalu pilih **Remove Driver**.
+- **Add a virtual cable**: mengunduh dan memasang VB-CABLE. Windows hanya bisa punya satu VB-CABLE, kabel tambahan ada di situs VB-Audio. Untuk mencopotnya, jalankan `VBCABLE_Setup_x64.exe` sebagai administrator di `~/.osp2/vb-cable/setup`, lalu pilih **Remove Driver**.
 - **Test cable**: mengirim nada pelan dan mengukur volume, noise, klik, dan delay. Orang yang sedang mendengar kabel itu juga mendengar nadanya sekitar 2 detik.
 
 Jangan kirim Discord atau semua suara PC ke Stream saat sedang call: lawan bicara akan mendengar suaranya sendiri. OSP memberi peringatan.
 
-OSP tidak membuat driver sendiri. Windows hanya menerima driver audio yang ditandatangani Microsoft, jadi kabelnya memakai driver VB-Audio, yang [boleh disertakan](https://vb-audio.com/Services/licensing.htm) dengan program lain.
+OSP tidak membuat driver sendiri. Windows hanya menerima driver audio yang ditandatangani Microsoft, jadi kabelnya memakai driver VB-Audio.
 
 ## Cara pakai
 
@@ -85,7 +91,11 @@ Semua sample rate (8 kHz sampai 768 kHz), semua kedalaman bit, dan mono sampai 7
 
 ## Buka otomatis saat Windows menyala
 
-Nyala dari awal. Matikan di **Setup > Start with Windows**, dan OSP tidak akan menyalakannya lagi sendiri. Dengan **Start minimised**, OSP terbuka di taskbar tanpa menutupi layar, dan hotkey langsung jalan. Kalau file portable dipindah, buka OSP sekali dari tempat barunya supaya alamatnya ikut diperbarui. Bisa juga dimatikan dari **Settings > Apps > Startup** di Windows.
+Nyala dari awal, kecuali kamu menghapus centangnya di installer. Matikan di **Setup > Start with Windows**, dan OSP tidak akan menyalakannya lagi sendiri. Dengan **Start near the clock**, OSP langsung bersembunyi di dekat jam tanpa menutupi layar, dan hotkey langsung jalan. Kalau file portable dipindah, buka OSP sekali dari tempat barunya supaya alamatnya ikut diperbarui. Bisa juga dimatikan dari **Settings > Apps > Startup** di Windows.
+
+## Tetap jalan saat jendela ditutup
+
+Tombol X hanya menyembunyikan OSP ke ikon kecil di dekat jam. Mic, pads, dan hotkey tetap jalan. Klik ikonnya untuk membuka lagi, klik kanan untuk **Mute mic**, **Stop all sounds**, atau **Quit OSP 2**. Ikonnya tidak kelihatan? Klik panah kecil di sebelah jam, lalu tarik ikonnya keluar. Mau X langsung menutup OSP? Matikan **Setup > When you close the window > Keep running**.
 
 ## Update
 
@@ -127,6 +137,26 @@ python -m osp2
 
 - `native/engine.c`: semua proses audio (C, 48 kHz). `native/decode.c`: membaca format lewat Windows. `native/window.c`: bagian atas jendela. Build dengan `native/build.ps1` (butuh gcc). `native/voice.h`: voice changer. `native/whisper.h`: pengenal bisikan. `native/rnnoise/`: RNNoise, lisensi BSD. `native/clean.c`: rantai pembersih mic. `native/echo.c`: penghilang suara speaker. `native/net/`: penjalan jaringan saraf dan lisensi modelnya.
 - `osp2/`: aplikasi Python dan tampilan (`osp2/ui`). `osp2/server.py` menghubungkan jendela dan perangkat lain ke aplikasi. `remote.html` adalah halaman untuk HP.
-- `packaging/` dan `build.ps1`: membuat kedua file di `dist` (butuh `pip install pyinstaller`).
+- `packaging/` dan `build.ps1`: membuat kedua file di `dist` (butuh `pip install -r requirements-build.txt` dan gcc).
 - `tests/`: `test_dsp.py` (kualitas audio), `test_app.py` (logika), `test_formats.py` (format suara), `test_server.py` (jaringan dan izin), `test_repair.py` (kerusakan), `test_startup.py` (buka otomatis), `test_update.py` (update), `test_apps.py` (menangkap suara program lain), `test_devices.py` (perangkat asli).
 - `uno-main.py`: versi 1 yang sudah diperbaiki.
+- Rilis dibangun oleh GitHub dari kode sumber ini (`.github/workflows/build.yml`), dengan versi pustaka dari `requirements-build.txt`.
+
+## Code signing policy
+
+Releases are not signed yet. OSP 2 is applying for free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [ripaaf](https://github.com/ripaaf)
+- Approvers: [ripaaf](https://github.com/ripaaf)
+- Every release is built by GitHub Actions from the source code in this repository. Every signature is approved by hand.
+- Changes from other people are reviewed before they are merged.
+
+## Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. These are all the connections it can make:
+
+- **Updates**: when it starts and once a day, OSP asks GitHub for the number of the latest version. Nothing about you or your computer is sent along, but GitHub sees your IP address, as with any website ([GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)). Nothing is downloaded before you choose **Update now**. Switch it off under **Setup > Updates**.
+- **Virtual cable**: only when you choose **Open setup** under **Add a virtual cable**, OSP downloads VB-CABLE from [vb-audio.com](https://vb-audio.com).
+- **Control from other devices**: off until you switch it on. Then devices in your own network can connect with a PIN.
+
+Your sounds, recordings, settings and what OSP learned about your voice stay on your computer, in `~/.osp2`. OSP changes these things in Windows, and says so first: starting with Windows (a choice in the installer and under **Setup**), the names and formats of virtual cables (only when you ask for it), and the virtual cable itself. **Settings > Apps > OSP 2 > Uninstall** removes the program.

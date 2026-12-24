@@ -1,0 +1,17 @@
+# Exactly what a release is built with
+sounddevice==0.5.1
+soundfile==0.13.1
+numpy==2.2.6
+keyboard==0.13.5
+pywebview==6.1
+qrcode==8.0
+cffi==2.1.0
+pythonnet==3.0.5
+clr_loader==0.2.8
+bottle==0.13.2
+proxy_tools==0.1.0
+pycparser==2.22
+typing_extensions==4.16.0
+colorama==0.4.6
+pyinstaller==6.20.0
+pyinstaller-hooks-contrib==2026.4

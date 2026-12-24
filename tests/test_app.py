@@ -358,14 +358,32 @@ q._s['cables'] = [{'name': 'Old', 'near': D, 'far': 'CABLE-D Output (VB D)', 'ne
 w.now[('out', D)] = [44100, 24]; q.undo_cable('Old'); assert w.now == before and not q._s['cables']  # made by an older version, which also changed the format
 print('ok   renaming a cable: only the name, undone completely, all or nothing')
 
-# ---------------------------------------------------------------- the cable that comes with OSP. Nothing is installed here
+# ---------------------------------------------------------------- the virtual cable. Nothing is downloaded or installed here
 import hashlib
+import io
+import zipfile
 from osp2 import cable
-from osp2.engine import base_dir
-pack = base_dir() / 'bin' / 'vb-cable' / cable.PACK
-exe = cable.unpack(pack, tmp / 'cable'); assert exe.is_file() and (tmp / 'cable' / 'readme.txt').is_file() and hashlib.sha256(pack.read_bytes()).hexdigest() == cable.SHA256
-(tmp / 'bad.zip').write_bytes(pack.read_bytes()[:-9] + b'123456789')
-assert 'damaged' in fails(cable.unpack, tmp / 'bad.zip', tmp / 'cable2') and not (tmp / 'cable2').exists() and 'vb-cable.com' in fails(cable.unpack, tmp / 'none.zip', tmp / 'cable2')
+pack = io.BytesIO()
+with zipfile.ZipFile(pack, 'w') as z:
+    z.writestr(cable.SETUP, 'pretend'); z.writestr('readme.txt', 'by VB-Audio')
+good, truth, asked = pack.getvalue(), cable.SHA256, []
+def site(data):
+    def opener(request, timeout):
+        asked.append(request.full_url)
+        if isinstance(data, Exception):
+            raise data
+        return io.BytesIO(data)
+    return opener
+to = tmp / 'cable' / 'pack.zip'
+assert 'not the one' in fails(cable.fetch, to, site(good)) and not to.exists()  # anything else than the known file is thrown away
+cable.SHA256 = hashlib.sha256(good).hexdigest()
+assert 'internet' in fails(cable.fetch, to, site(OSError('offline'))) and 'not the one' in fails(cable.fetch, to, site(good[:-3])) and not to.exists()
+assert cable.fetch(to, site(good)) == to and set(asked) == {'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip'}
+n = len(asked); cable.fetch(to, site(OSError('offline'))); assert len(asked) == n  # it is here already
+to.write_bytes(good[:-3]); assert 'damaged' in fails(cable.unpack, to, tmp / 'cable2') and not (tmp / 'cable2').exists()
+assert cable.fetch(to, site(good)).read_bytes() == good
+exe = cable.unpack(to, tmp / 'cable' / 'setup'); assert exe.is_file() and to.is_file()
+get = cable.fetch; cable.fetch = lambda to: get(to, site(good)); q.get_cable()
 VB, FAR = f'CABLE Input {cable.TAIL}', f'CABLE Output {cable.TAIL}'
 real, there, slept = (cable.run_setup, cable.present, time.sleep), [False], []
 def setup(does, answer=True):
@@ -386,8 +404,8 @@ q.undo_cable('OSP Virtual Cable'); del w.now[('out', VB)], w.now[('in', FAR)]; q
 q._e.default_device = lambda k: {'name': VB if ('out', VB) in w.now or ('out', f'OSP Virtual Cable Input {cable.TAIL}') in w.now else 'Speakers (R)'}
 cable.run_setup = setup(True); got = q.add_cable()
 assert got == {'state': 'ready', 'far': f'OSP Virtual Cable Output {cable.TAIL}', 'plugged': False, 'took_over': True} and q._s['devices']['out1']['name'] == D, got  # a cable in use stays plugged in
-q.undo_cable('OSP Virtual Cable'); del w.now[('out', VB)], w.now[('in', FAR)]; q._e.rescan(); cable.run_setup, cable.present, time.sleep = real
-print('ok   the cable that comes with OSP: checked, refused, closed, after a restart, named and plugged in')
+q.undo_cable('OSP Virtual Cable'); del w.now[('out', VB)], w.now[('in', FAR)]; q._e.rescan(); cable.run_setup, cable.present, time.sleep = real; cable.fetch, cable.SHA256 = get, truth
+print('ok   the virtual cable: checked download, refused, closed, after a restart, named and plugged in')
 q.set_tone('natural'); q._s['strips']['mic']['aec'] = 0; q._no_echo(); assert mic(q)['aec'] == 1; q.set_tone('raw'); q._no_echo(); assert mic(q)['aec'] == 0; q.set_tone('isolation'); assert mic(q)['aec'] == 1
 q.save_scene(0, 'Old one'); q._s['scenes']['0']['strips']['mic']['aec'] = 0; q.load_scene(0); assert mic(q)['aec'] == 1; q.delete_scene(0)
 print('ok   the sound of the speakers is always taken out, except in Raw')

@@ -52,7 +52,7 @@ API int osp_window(HWND w, int what) {
     if (!IsWindow(w)) return -1;
     if (what == 0) PostMessageW(w, WM_SYSCOMMAND, SC_MINIMIZE, 0);
     else if (what == 1) PostMessageW(w, WM_SYSCOMMAND, IsZoomed(w) ? SC_RESTORE : SC_MAXIMIZE, 0);
-    else if (what == 2) PostMessageW(w, WM_CLOSE, 0, 0);
+    else if (what == 2) PostMessageW(w, WM_SYSCOMMAND, SC_CLOSE, 0); /* like the usual X. A bare WM_CLOSE comes from other programs and really ends OSP */
     else if (what == 3 || what == 4) { ReleaseCapture(); PostMessageW(w, WM_NCLBUTTONDOWN, what == 3 ? HTCAPTION : HTTOP, 0); }
     return IsZoomed(w) != 0;
 }

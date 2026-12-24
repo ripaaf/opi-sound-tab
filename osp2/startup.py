@@ -2,6 +2,7 @@
 import os
 import sys
 import winreg as reg
+from pathlib import Path
 
 RUN = r'Software\Microsoft\Windows\CurrentVersion\Run'
 ALLOWED = r'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'  # an odd first byte: switched off in Windows
@@ -58,6 +59,9 @@ def begin(settings):
     if s is None or settings.get('start_asked'):
         return False
     settings['start_asked'] = True
+    no = Path(me()).parent.parent / 'no-startup'  # the installer asked, and the answer was no
+    if no.is_file():
+        return False
     if s['on'] or s['other'] or _read(ALLOWED) is not None:
         return False
     switch(True, settings['start_min'])

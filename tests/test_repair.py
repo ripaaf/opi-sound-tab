@@ -178,7 +178,7 @@ for fmt in ('wav', 'flac', 'mp3'):
 print('ok   WAV, FLAC and MP3 recordings survive a crash or power cut')
 
 # ---------------------------------------------------------------- nonsense from the page
-SKIP = {'start_with_windows', 'update_check', 'update_install', 'update_page', 'rename_cable', 'add_cable', 'open_sound_settings', 'undo_cable', 'open_cable_site', 'reveal', 'backup', 'restore', 'window', 'window_colors', 'test_cable', 'tune_cable', 'mic_test', 'tune_noise', 'tune_voice', 'learn_key', 'log', 'remote_on', 'rescan'}
+SKIP = {'start_with_windows', 'update_check', 'update_install', 'update_page', 'quit', 'rename_cable', 'get_cable', 'add_cable', 'open_sound_settings', 'undo_cable', 'open_cable_site', 'reveal', 'backup', 'restore', 'window', 'window_colors', 'test_cable', 'tune_cable', 'mic_test', 'tune_noise', 'tune_voice', 'learn_key', 'log', 'remote_on', 'rescan'}
 cmds = [n for n in vars(App) if not n.startswith('_') and callable(getattr(App, n)) and n not in SKIP]
 app = new(base)
 b = Bridge(app)

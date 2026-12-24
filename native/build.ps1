@@ -23,6 +23,10 @@ try {
     if (-not $LASTEXITCODE) { gcc -O3 -msse2 -fno-math-errno -fno-trapping-math -Wall -Wextra @def -c -o "$obj\echo.o" "$PSScriptRoot\echo.c" }
     if (-not $LASTEXITCODE) { gcc -O3 -msse2 -fno-math-errno -fno-trapping-math -Wall -Wextra -c -o "$obj\clean.o" "$PSScriptRoot\clean.c" }
     if ($LASTEXITCODE) { throw 'engine build failed: networks' }
+    $ver = [regex]::Match((Get-Content -Raw "$(Split-Path $PSScriptRoot)\osp2\__init__.py"), "__version__ = '([\d.]+)'").Groups[1].Value
+    "#define VER_NUMS $($ver -replace '\.', ','),0`n#define VER_TEXT `"$ver`"`n$(Get-Content -Raw "$PSScriptRoot\version.rc")" | Set-Content -Encoding ascii "$obj\ver.rc"
+    windres -i "$obj\ver.rc" -o "$obj\ver.o"
+    if ($LASTEXITCODE) { throw 'engine build failed: version' }
     gcc -O3 -msse2 -fno-math-errno -fno-trapping-math -fno-signed-zeros -fassociative-math -Wall -Wextra -shared -static -s -o $Out "$PSScriptRoot\engine.c" "$PSScriptRoot\decode.c" "$PSScriptRoot\window.c" (Get-ChildItem "$obj\*.o").FullName -lwinmm -lole32 -luuid
     if ($LASTEXITCODE) { throw 'engine build failed' }
 } finally { Remove-Item -Recurse -Force $obj }

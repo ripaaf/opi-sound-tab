@@ -744,7 +744,11 @@ function addCable(back) {
   const show = (t, body, ...btns) => { box.replaceChildren(h('h2', {}, t), ...body, by()); fill(foot, h('.sp'), ...btns); };
   const step = (n, t, d) => h('li', {}, h('b', {}, t), h('span', {}, d));
   const start = () => act(async () => {
-    show('Setup is open', [h('p', {}, 'Allow it in the Windows question, choose "Install Driver" in the VB-Audio window, and close that window when it says it is done. OSP waits here.'), h('.busy', {}, h('i'))], btn('Close', leave));
+    const wait = (t, ...p) => show(t, [h('p', {}, ...p), h('.busy', {}, h('i'))], btn('Close', leave));
+    wait('Getting the cable', 'OSP downloads VB-CABLE from vb-audio.com, about 1.3 MB.');
+    try { await api('get_cable'); } catch (e) { intro(); throw e; }
+    if (!box.isConnected) return;
+    wait('Setup is open', 'Allow it in the Windows question, choose "Install Driver" in the VB-Audio window, and close that window when it says it is done. OSP waits here.');
     let r; try { r = await api('add_cable'); } catch (e) { intro(); throw e; }
     await refresh(); if (!box.isConnected) return r.state === 'ready' && toast('Your virtual cable is ready', 'ok');
     if (r.state === 'ready') return show('Your cable is ready', [h('p', {}, r.plugged ? 'It is plugged into B Stream. ' : 'You can plug it in under Cables. ', 'In Discord, OBS or a game, choose this as the microphone:'), h('p.pickme', {}, short(r.far)),
@@ -753,7 +757,7 @@ function addCable(back) {
     intro(r.state === 'refused' ? 'Windows was not allowed to open the setup, so nothing was installed.' : 'The setup was closed before the cable was installed.');
   });
   const intro = why => show('Add the OSP Virtual Cable', [why ? h('.note.warn', {}, why) : '', h('p', {}, 'A virtual cable is a microphone that other programs can choose. It carries your voice and your sounds from OSP to Discord, OBS and games.'),
-    h('ol.steps', {}, step(1, 'Allow it', 'Windows asks for permission, because this installs a driver.'), step(2, 'Choose "Install Driver"', 'The window of VB-Audio opens.'), step(3, 'Done', 'OSP names it OSP Virtual Cable and plugs it into Stream.'))], btn('Not now', leave), btn('Open setup', start, 'go'));
+    h('ol.steps', {}, step(1, 'Allow it', 'OSP downloads the cable from vb-audio.com. Then Windows asks for permission, because this installs a driver.'), step(2, 'Choose "Install Driver"', 'The window of VB-Audio opens.'), step(3, 'Done', 'OSP names it OSP Virtual Cable and plugs it into Stream.'))], btn('Not now', leave), btn('Open setup', start, 'go'));
   if (S.cable === 'on') show('You already have this cable', [h('p', {}, 'VB-CABLE is installed on this PC, and Windows can only have one of it. You can give it another name. VB-Audio also offers more cables on its site.')], btn('More cables', getCable), btn('Close', leave), btn('Rename it', () => renameCable(), 'go'));
   else if (S.cable === 'restart') show('Restart Windows once', [h('p', {}, 'The cable is installed, and Windows shows it after a restart. Then OSP names it and plugs it in by itself.')], btn('Done', leave, 'go'));
   else intro();
@@ -910,7 +914,9 @@ function pgSetup() {
     h('section.sect', {}, h('h2', {}, 'Hotkeys'), h('p.dim', {}, 'These work in every program. Pad hotkeys are set on each pad, voice hotkeys by right-clicking a voice.'), Object.entries(S.actions).map(keyrow)),
     S.startup && h('section.sect', {}, h('h2', {}, 'Start with Windows'), h('p.dim', {}, 'OSP opens by itself when you sign in to Windows, so your voice, pads and hotkeys are ready right away.'),
       S.startup.other && h('.note', {}, `Another copy of OSP starts now: ${S.startup.other}. Switch this on to start this one instead.`),
-      h('.row', {}, sw('Start with Windows', S.startup.on, v => autostart(v, S.start_min)), S.startup.on && sw('Start minimised', S.start_min, v => autostart(true, v)))),
+      h('.row', {}, sw('Start with Windows', S.startup.on, v => autostart(v, S.start_min)), S.startup.on && sw(S.tray ? 'Start near the clock' : 'Start minimised', S.start_min, v => autostart(true, v)))),
+    S.has_tray && h('section.sect', {}, h('h2', {}, 'When you close the window'), h('p.dim', {}, 'OSP hides next to the clock and your mic, pads and hotkeys go on. Click its icon to open it again, right-click it to quit. No icon? Look behind the small arrow, and drag it out.'),
+      h('.row', {}, sw('Keep running', S.tray, v => act(async () => { await api('pref', 'tray', v); await refresh(); })), h('.sp'), btn('Quit OSP', () => api('quit')))),
     h('section.sect', {}, h('h2', {}, 'Look'), themeCards(), sw('Full animation', S.motion === 'full', v => act(async () => { await api('pref', 'motion', v ? 'full' : 'calm'); await refresh(); }))),
     updateCard(),
     h('section.sect', {}, h('h2', {}, 'Your data'), h('p.dim', { style: { 'user-select': 'text' } }, S.folder), h('.row', { style: { 'margin-top': '10px' } }, btn('Back up everything', () => act(async () => { const p = await api('backup'); p && toast('Backup saved', 'ok'); })), btn('Restore a backup', () => act(async () => { const n = await api('restore'); if (n != null) { await refresh(); toast(`Restored ${n} pads`, 'ok'); } })), btn('Open folder', () => run('reveal'))), h('p.dim', { style: { 'margin-top': '12px' } }, `OSP ${S.version}`)));
@@ -955,7 +961,7 @@ async function updateDialog() {
   modal(d); updateState(u, say);
   const look = async () => { if (!d.isConnected) return; const n = await api('update_info').catch(() => null); if (n) { updateState(n, say); go.disabled = n.state === 'loading' || n.state === 'restarting'; } setTimeout(look, 300); }; look();
 }
-const autostart = (on, small) => act(async () => { try { await api('start_with_windows', on, small); toast(on ? small ? 'OSP will start with Windows, minimised' : 'OSP will start with Windows' : 'OSP no longer starts with Windows', 'ok'); } finally { await refresh(); } });
+const autostart = (on, small) => act(async () => { try { await api('start_with_windows', on, small); toast(on ? small ? `OSP will start with Windows, ${S.tray ? 'next to the clock' : 'minimised'}` : 'OSP will start with Windows' : 'OSP no longer starts with Windows', 'ok'); } finally { await refresh(); } });
 async function showStats() {
   const s = await api('stats').catch(() => ({}));
   for (const e of document.querySelectorAll('[data-ms]')) { const x = s[e.dataset.ms]; e.textContent = x && x.state === 'on' ? `${Math.round(x.ms)} ms` : ''; if (x && x.drops) e.title = `${x.drops} dropouts since it was opened`; }
@@ -972,7 +978,7 @@ async function wizard() {
     async () => { await ensure('in0', want(g.in0)); const b = h('i'); meterBar = v => { b.style.transform = `scaleX(${v})`; }; return ['Which microphone?', h('div', {}, h('p', {}, 'Say something. The bar should move.'), devSelect('in0', show), h('.big', {}, b))]; },
     async () => { await ensure('out1', want(g.out1)); const st = S.status.out1, on = st && st.state === 'on', pair = on && S.cables[1] ? short(st.name).replace('Input', 'Output') : ''; return ['Let other people hear it', h('div', {}, h('p', {}, g.out1 && g.out1.name || on ? 'OSP sends your voice and your sounds through a virtual cable to calls, streams and games.' : 'This needs a virtual cable, a small free driver. You can skip it and add it later.'), devSelect('out1', show), pair ? hearNote() : !on ? btn('Add a virtual cable', () => addCable(show), 'go') : '')]; },
     () => { const b = h('div'); tuneUI(b); return ['Make your voice sound good', b]; },
-    () => ['Ready', h('div', {}, h('p', { style: { 'font-size': '16px' } }, 'Drop sound files anywhere on the window. Click a disc to play it. Use the dots on a disc to set a hotkey or trim it.'), h('p', { style: { 'margin-top': '12px' } }, S.keys.replay && S.rec_on && S.rec_keep ? `Something funny happened? ${S.keys.replay} saves the last ${span(S.replay_sec)}.` : ''))],
+    () => ['Ready', h('div', {}, h('p', { style: { 'font-size': '16px' } }, 'Drop sound files anywhere on the window. Click a disc to play it. Use the dots on a disc to set a hotkey or trim it.'), h('p', { style: { 'margin-top': '12px' } }, S.keys.replay && S.rec_on && S.rec_keep ? `Something funny happened? ${S.keys.replay} saves the last ${span(S.replay_sec)}.` : ''), S.startup && h('.row', { style: { 'margin-top': '14px' } }, sw('Start OSP with Windows', S.startup.on, v => autostart(v, S.start_min))))],
   ];
   const finish = () => { meterBar = null; closeModal(); };
   async function show() {
