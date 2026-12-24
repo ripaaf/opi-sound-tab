@@ -1,11 +1,12 @@
-# Builds both files of a release from the source code. With a SignPath project they are signed as well.
+# Builds both files of a release from the source code, tests them, and puts them into a draft release that is published by hand.
+# With a SignPath project they are signed as well.
 name: Build
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
 permissions:
-  contents: read
+  contents: write
   actions: read
 jobs:
   build:
@@ -34,6 +35,8 @@ jobs:
           }
       - name: Check the logic
         run: python tests/test_app.py
+      - name: Check the sound
+        run: python tests/test_dsp.py
       - name: Collect what gets signed
         shell: powershell
         run: |
@@ -89,3 +92,9 @@ jobs:
           path: |
             dist/OSP2-Portable.exe
             dist/OSP2-Setup.exe
+      - name: Draft the release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/OSP2-Setup.exe dist/OSP2-Portable.exe --draft --verify-tag --title "OSP ${GITHUB_REF_NAME#v}" --notes "Built by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
