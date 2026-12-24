@@ -248,6 +248,8 @@ def main():
             app._hwnd, app._framed = box.get('hwnd', 0), box.get('framed', False)
             app._window = state.get('win')
             app._tray = box.get('tray')
+            if app._tray:
+                app._tray.call(app._tray.look)
             app._ask_cable = '--add-cable' in sys.argv
             hub.attach(app, Bridge(app))
             app._begin()

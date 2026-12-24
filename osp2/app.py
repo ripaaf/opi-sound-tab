@@ -17,7 +17,7 @@ import soundfile as sf
 
 from . import __version__, apps, cable, server, startup, update
 from .engine import VIRTUAL, BUSES, IN_STRIP, NOUT, PROBE, SR, STRIPS, TAP_REC, FP, Engine
-from .hotkeys import Hotkeys, normalize
+from .hotkeys import Hotkeys, normalize, typed
 from .library import AUDIO_EXT, LONG, MEMORY_BUDGET, NBANKS, NPADS, TAKE_FMT, Library, clean_pad, num, pretty_name
 from .presets import OLD_NATURAL, TONES, VOICES
 
@@ -177,6 +177,8 @@ class App:
         if scope == 'strip' and idx == 0 and name == 'aec':
             self._e.echo = value > .5
         self._e.set(scope, idx, name, value)
+        if scope == 'strip' and idx == 0 and name == 'mute' and self._tray:
+            self._tray.call(self._tray.look)
 
     def _push_all(self):
         for i, n in enumerate(STRIPS):
@@ -218,7 +220,7 @@ class App:
             'feeds': {str(i): b for i in range(len(STRIPS)) if (b := self._fed_by(i)) is not None}, 'chat': [i for i in self._used() if self._is_chat(i)],
             'status': {f'{k}{i}': v for (k, i), v in dict(e.status).items()},
             'defaults': {k: (e.default_device(k) or {}).get('name', '') for k in ('in', 'out')},
-            'warnings': self._warnings(), 'hotkey_error': self._hot.error,
+            'typed': self._typed(), 'warnings': self._warnings(), 'hotkey_error': self._hot.error,
             'keys': s['keys'], 'voice_keys': s['voice_keys'], 'scenes': {k: v['name'] for k, v in dict(s['scenes']).items()},
             **{k: s[k] for k in PAGE_PREFS},
             'remote': {'on': bool(self._hub and self._hub.remote), 'live': sum(map(self._hub.online, list(s['remote']['devices']))) if self._hub else 0},
@@ -277,6 +279,10 @@ class App:
     def _cable_pair(name):
         """The recording side of a virtual cable, e.g. "CABLE Input (...)" -> "CABLE Output (...)"."""
         return name.replace(' Input ', ' Output ', 1) if 'cable' in name.lower() and ' Input ' in name else ''
+
+    def _typed(self):
+        """Keys that switch the mic, and are also typed all day: action -> key."""
+        return {a: k for a, k in self._s['keys'].items() if k and (a == 'mute' or a == 'ptt' and self._s['ptt']) and typed(k)}
 
     def _warnings(self):
         st, out = self._e.status, []
@@ -1718,6 +1724,9 @@ class App:
             self._s['update_told'] = v
             self._lib.save()
         self._autostart()
+        if 'mute' in self._typed():
+            k = self._typed()['mute'].upper()
+            self._say(f'The key that mutes your mic is just {k}. Every time you type {k}, in any program, your mic goes off or on. You can change it under Setup.', 'error')
         if self._s.get('cable_wait'):
             threading.Thread(target=self._resume_cable, daemon=True).start()
         update.tidy()

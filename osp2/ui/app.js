@@ -237,12 +237,19 @@ function closeModal() { $('#modal').replaceChildren(); $('#app').inert = false; 
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').firstChild && !learning && !$('#modal .noesc')) closeModal(); });
 $('#modal').addEventListener('pointerdown', e => { if (e.target === e.currentTarget && !$('#modal .noesc')) closeModal(); });
 
+/* Why nobody hears the mic: the two reasons that are easy to miss */
+const typedKey = k => /^(shift\+)?(.|space|plus|comma)$/.test(k);
+function micNote() {
+  const k = S.typed.mute, K = k && k.toUpperCase(), key = v => act(async () => { await api('set_key', 'mute', v); await refresh(); toast(`${v} now mutes your mic`, 'ok'); }), link = (t, f) => h('button', { type: 'button', style: { 'text-decoration': 'underline' }, onclick: f }, t);
+  return [S.strips[0].mute > .5 && S.wanted.in0 && h('.note.warn', {}, h('b', {}, 'Your mic is muted, so nobody hears it. '), link('Unmute', () => { setP('strip', 0, 'mute', 0); drawTransport(); drawMixer(); drawPage(false); })),
+    k && h('.note.warn', {}, h('b', {}, `Your key for "Mute mic" is just ${K}. `), `Every time you type ${K}, in any program, your mic goes off or on. `, link(`Use ctrl+shift+${k.split('+').pop()}`, () => key('ctrl+shift+' + k.split('+').pop())), ' or ', link('choose another key', () => { go('setup'); setTimeout(() => { const b = document.querySelector('.keyrow[data-key=mute] .keybtn'); if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); } }, 120); }))];
+}
 let learning = false;
 function keyButton(value, save, label) {
   const b = h('button.keybtn', { type: 'button', 'aria-label': `${label}: ${value || 'none'}. Change`, onclick: () => act(async () => {
     if (learning) return;
     learning = true; b.classList.add('wait'); b.textContent = 'Press a key';
-    try { const k = await api('learn_key'); if (k) { await save(k); value = k; } } finally { setTimeout(() => { learning = false; }, 60); b.classList.remove('wait'); b.textContent = value || 'Set key'; }
+    try { const k = await api('learn_key'); if (k) { await save(k); value = k; if (typedKey(k)) { const safe = 'ctrl+shift+' + k.split('+').pop(); toast(`You also type ${k.toUpperCase()}. This key then works in every program, with every word.`, 'info', () => act(async () => { await save(safe); }), `Use ${safe}`); } } } finally { setTimeout(() => { learning = false; }, 60); b.classList.remove('wait'); b.textContent = value || 'Set key'; }
   }) }, value || 'Set key');
   return b;
 }
@@ -335,8 +342,8 @@ function pgVoice() {
   const m = S.strips[0], hear = m.routeA > .5, groups = [...new Set(Object.values(S.voices).map(v => v.group))].filter(Boolean), K = (n, l, f, x) => pk('strip', 0, n, l, f, x);
   const top = h('.row', {}, seg([['simple', 'Simple'], ['studio', 'Studio']], view, v => { view = v; drawPage(true); }, 'Detail'), h('.sp'),
     playBtn('mic', 'my voice', micTest, { text: 'Hear my voice', talk: true }), btn('Set up my voice for me', () => tuneFlow(), 'go'));
-  if (view === 'studio') return h('div', {}, top, studio());
-  return h('div', {}, top, h('h2', { style: { 'margin-top': '18px' } }, 'Mic sound'),
+  if (view === 'studio') return h('div', {}, top, micNote(), studio());
+  return h('div', {}, top, micNote(), h('h2', { style: { 'margin-top': '18px' } }, 'Mic sound'),
     h('.tones', {}, Object.entries(S.tones).map(([k, t]) => h('button.tone', { type: 'button', 'aria-pressed': String(S.tone === k), onclick: () => act(async () => { await api('set_tone', k); await refresh(); }) }, h('b', {}, icon(TONE_ICON[k]), t.label), h('span', {}, t.hint)))),
     m.iso_on > .5 ? h('.fine', {}, h('.ks', {}, S.tone === 'natural' ? pk('strip', 0, 'room', 'Room sound', 'pct') : pk('strip', 0, 'iso', 'How strict', 'pct')), h('p.dim', {}, S.tone === 'natural' ? 'How much of your room and its noises stays. At 0 % only voices are left.' : 'Higher also shuts out quieter voices, like a TV or someone else in the room. Lower it if your own soft words go missing.'), sw('Keep whispers', m.whis > .5, v => setP('strip', 0, 'whis', v ? 1 : 0), { title: 'Hears when you whisper close to the mic, lets it through and makes it a little louder' })) : '',
     h('.fine', {}, h('p', {}, h('b', {}, 'Only my voice'), h('br'), h('span.dim', {}, S.knows_me ? 'Also shuts out other people in your room, even when they are loud. Adds a little delay and uses more of your processor.' : 'Shuts out other people in your room too. OSP has to hear you talk once, for about ten seconds. What it learns stays on this computer.')),
@@ -691,7 +698,7 @@ function pgCables() {
   };
   return h('div', {}, h('.row', {}, h('p', {}, 'Drag from an empty hole to where that sound should go. Pull a plug out and let go to unplug it. Point at a cable to set its volume.'), h('.sp')),
     h('.row', { style: { margin: '10px 0 12px' } }, btn('Add a source', addSource, 'go'), btn('Add an output', addOutput, 'go'), btn('Add a virtual cable', () => addCable()), btn('Rename a cable', () => renameCable()), btn('Merge everything into Stream', () => act(async () => { await api('merge', 'B'); await refresh(); toast(S.chat.length ? 'Everything except your call now goes to Stream as one' : 'All sources now go to Stream as one', 'ok'); })), btn('Reset cables', () => act(async () => { const old = use.flatMap(i => OUTS.map(([a]) => [i, 'route' + a, S.strips[i]['route' + a]])); await api('default_cables'); await refresh(); toast('Cables reset', 'info', () => act(async () => { for (const [i, n, v] of old) await api('set', 'strip', i, n, v); await refresh(); })); })), tidy),
-    hearNote(), S.warnings.map(w => h('.note.warn', {}, w)), wrap);
+    micNote(), hearNote(), S.warnings.map(w => h('.note.warn', {}, w)), wrap);
 }
 function recEnd(jack, bar, cabled) { /* the recorder is a place to plug things into, like any output, but nobody hears it */
   const on = T && T.rec != null, now = { 0: 'what you hear', 1: 'what the stream hears', 3: 'only your mic', 6: 'only the pads' }[S.globals.tap0] || 'one source only';
@@ -870,6 +877,7 @@ async function cutTake(t) {
 function pgTakes(anim) {
   const list = S.takes.map((t, i) => takeRow(t, i, anim));
   return h('div', {}, h('.row', {}, sw('Recording', S.rec_on, v => act(async () => { await api('pref', 'rec_on', v); await refresh(); })), h('.sp'), S.takes.length ? h('span.dim', {}, `${S.takes.length} recording${S.takes.length > 1 ? 's' : ''}, ${Math.round(S.takes.reduce((a, t) => a + t.mb, 0))} MB`) : '', S.rec_on && btn(recMini ? 'Show settings' : 'Hide settings', () => { recMini = !recMini; drawPage(false); }), btn('Open folder', () => run('reveal', 'takes'))),
+    S.rec_on && S.globals.tap0 === TAP_REC && S.wanted.in0 && !(S.strips[0].routeR > 0) && h('.note.warn', {}, h('b', {}, 'Your voice is not in your recordings. '), 'The mic is not plugged into Recording. ', h('button', { type: 'button', style: { 'text-decoration': 'underline' }, onclick: () => { setP('strip', 0, 'routeR', 1); drawPage(false); } }, 'Plug it in')),
     S.rec_on ? recPanel() : h('.note', {}, 'Recording is switched off. The Record button and its hotkeys do nothing, and OSP keeps no sound in memory. Your recordings below still work.'),
     list.length ? h('div', { style: { 'margin-top': '14px' } }, list) : S.rec_on ? h('.empty', {}, h('h2', {}, 'No recordings yet'), h('p', {}, S.rec_keep ? `When something good happens, press Save now${S.keys.replay ? ` or ${S.keys.replay}` : ''} and the last ${span(S.replay_sec)} are saved here.` : 'Press Record to make the first one.')) : '');
 }
@@ -902,9 +910,9 @@ function themeCards() { /* each card shows its own moving background, and moves 
 function pgSetup() {
   const plug = (k, t, d) => { const st = S.status[k] || { state: 'off' }; const ms = h('span.num.dim', { 'data-ms': k }); return h('.plug', {}, h('div', {}, h('b', {}, t), h('small', {}, d)), devSelect(k), h('div', {}, h('i.led.' + st.state), { on: 'On', off: 'Off', error: 'Failed', missing: 'Not found', lost: 'Lost', waiting: 'Not open' }[st.state], ' ', ms)); };
   const b = S.wanted.out1;
-  const keyrow = ([a, t]) => h('.keyrow', {}, h('span', {}, t), keyButton(S.keys[a], async k => { await api('set_key', a, k); await refresh(); }, t), S.keys[a] ? ico('x', `Clear key for ${t}`, () => act(async () => { await api('set_key', a, ''); await refresh(); }), { style: { width: '36px', height: '36px' } }) : '');
+  const keyrow = ([a, t]) => h('.keyrow', { 'data-key': a }, h('span', {}, t), keyButton(S.keys[a], async k => { await api('set_key', a, k); await refresh(); }, t), S.keys[a] ? ico('x', `Clear key for ${t}`, () => act(async () => { await api('set_key', a, ''); await refresh(); }), { style: { width: '36px', height: '36px' } }) : '');
   setTimeout(showStats, 50);
-  return h('div', {}, S.warnings.map(w => h('.note.warn', {}, w)),
+  return h('div', {}, micNote(), S.warnings.map(w => h('.note.warn', {}, w)),
     h('section.sect', {}, h('.row', {}, h('h2', {}, 'Devices'), h('.sp'), btn('Find devices again', () => act(async () => { await api('rescan'); await refresh(); toast('Device list updated', 'ok'); })), btn('Run setup again', () => wizard())),
       plug('in0', 'Mic', 'Your microphone'), plug('out0', 'A Headphones', 'What you hear'), testBtn(0), plug('out1', 'B Stream', 'What other people hear'), outs().slice(2).map(b => plug('out' + b, outName(b), 'Added under Cables')),
       h('.note', {}, 'Second mic, game, music, one more output? ', h('button', { type: 'button', style: { 'text-decoration': 'underline' }, onclick: () => go('cables') }, 'Add it under Cables')),

@@ -46,7 +46,8 @@ class Tray:
         self.items['open'].Font = type(menu.Font)(menu.Font, menu.Font.Style.Bold)
         menu.Opening += lambda s, e: self._look()
         self.icon = n = Forms.NotifyIcon()
-        n.Icon, n.Text, n.ContextMenuStrip = Icon(str(icon), Forms.SystemInformation.SmallIconSize), title, menu
+        self.title, self.icons = title, self._draw(Icon(str(icon), Forms.SystemInformation.SmallIconSize))
+        n.Icon, n.Text, n.ContextMenuStrip = self.icons[0], title, menu
         n.MouseClick += lambda s, e: self.show() if e.Button == Forms.MouseButtons.Left else None
         n.BalloonTipClicked += lambda s, e: self.show()
         n.Visible = True
@@ -69,6 +70,24 @@ class Tray:
             self.form.BeginInvoke(self.Action(do))
         except Exception as e:
             print('[tray]', e)
+
+    @staticmethod
+    def _draw(plain):
+        """The icon, and the same one with a red dot for a muted mic."""
+        from System.Drawing import Bitmap, Brushes, Graphics, Icon, Rectangle
+        b = Bitmap(plain.Width, plain.Height)
+        g, d = Graphics.FromImage(b), b.Width * 0.62
+        g.DrawIcon(Icon.FromHandle(plain.Handle), Rectangle(0, 0, b.Width, b.Height))  # by its handle: .NET itself turns icons made of PNG pictures into noise
+        g.SmoothingMode = g.SmoothingMode.AntiAlias
+        g.FillEllipse(Brushes.White, float(b.Width - d), float(b.Height - d), float(d), float(d))
+        g.FillEllipse(Brushes.Crimson, float(b.Width - d + 1), float(b.Height - d + 1), float(d - 2), float(d - 2))
+        g.Dispose()
+        return plain, Icon.FromHandle(b.GetHicon())
+
+    def look(self):
+        a = self.app()
+        off = bool(a and a._s['strips']['mic'].get('mute'))
+        self.icon.Icon, self.icon.Text = self.icons[off], self.title + (', mic muted' if off else '')
 
     def _look(self):
         a = self.app()

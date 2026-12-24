@@ -115,6 +115,8 @@ Catatan kejadian ada di `~/.osp2/logs/osp2.log`.
 
 ## Kalau ada masalah
 
+- **Mic terbaca di Windows, tapi mati di OSP**: lihat tombol **Mic on / Muted** di kanan atas. Kalau hotkey **Mute mic** cuma satu huruf, misalnya `u`, setiap kali kamu mengetik huruf itu di program apa pun, mic mati atau nyala. Ganti di **Setup > Hotkeys**, misalnya jadi `ctrl+shift+u`. OSP memperingatkan soal ini.
+- **Suaraku tidak ada di rekaman**: colokkan **Mic** ke **Recording** di Cables.
 - **Test sound tidak terdengar**: baca tulisan di bawah tombolnya. Di situ ada nama output dan volume Windows-nya. Pilih output yang benar-benar kamu pakai (misalnya `Headphones`, bukan `Speakers`).
 - **Orang lain tidak mendengar OSP di Discord**: Discord > Settings > Voice & Video > Input Device, pilih `CABLE Output` (atau nama kabel buatanmu), bukan mic asli. OSP menunjukkan langsung di **Cables** apakah Discord sudah mendengar OSP. OSP harus tetap terbuka.
 - **Suaraku terpotong atau terdengar aneh di Discord**: matikan Noise Suppression di Discord (Voice & Video), supaya suaramu tidak disaring dua kali. Kalau kata yang pelan hilang, turunkan **How strict**.

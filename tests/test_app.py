@@ -406,6 +406,13 @@ cable.run_setup = setup(True); got = q.add_cable()
 assert got == {'state': 'ready', 'far': f'OSP Virtual Cable Output {cable.TAIL}', 'plugged': False, 'took_over': True} and q._s['devices']['out1']['name'] == D, got  # a cable in use stays plugged in
 q.undo_cable('OSP Virtual Cable'); del w.now[('out', VB)], w.now[('in', FAR)]; q._e.rescan(); cable.run_setup, cable.present, time.sleep = real; cable.fetch, cable.SHA256 = get, truth
 print('ok   the virtual cable: checked download, refused, closed, after a restart, named and plugged in')
+from osp2.hotkeys import typed
+assert [k for k in ('u', 'shift+u', '1', 'space', ';', 'plus') if not typed(k)] == [] and [k for k in ('ctrl+u', 'f8', 'num 1', 'alt+d', 'ctrl+plus', 'enter', '', '?!') if typed(k)] == []
+q._s['keys'] = {'mute': 'u', 'ptt': 'd', 'stop': 'x'}; q._s['ptt'] = False
+assert q.state()['typed'] == {'mute': 'u'}; q._s['ptt'] = True; assert q._typed() == {'mute': 'u', 'ptt': 'd'}; q._s['ptt'] = False
+was = mic(q).get('mute', 0); q._fire(('action', 'mute'), True); assert mic(q)['mute'] != was; q._fire(('action', 'mute'), True); assert mic(q)['mute'] == was
+q._s['keys'] = {'mute': 'ctrl+shift+u'}; assert q.state()['typed'] == {}
+print('ok   a mute key that is also typed is noticed')
 q.set_tone('natural'); q._s['strips']['mic']['aec'] = 0; q._no_echo(); assert mic(q)['aec'] == 1; q.set_tone('raw'); q._no_echo(); assert mic(q)['aec'] == 0; q.set_tone('isolation'); assert mic(q)['aec'] == 1
 q.save_scene(0, 'Old one'); q._s['scenes']['0']['strips']['mic']['aec'] = 0; q.load_scene(0); assert mic(q)['aec'] == 1; q.delete_scene(0)
 print('ok   the sound of the speakers is always taken out, except in Raw')

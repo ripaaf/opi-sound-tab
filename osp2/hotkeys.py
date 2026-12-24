@@ -67,6 +67,15 @@ def normalize(text):
     return '+'.join(mods + [p for p in seen if p not in MODS])
 
 
+def typed(text):
+    """A key that also types something: a letter, a digit, a sign or the space bar. In another program it goes off with every word."""
+    try:
+        parts = normalize(text).split('+')
+    except ValueError:
+        return False
+    return parts[-1] in ('space', 'plus', 'comma') or len(parts[-1]) == 1 if set(parts[:-1]) <= {'shift'} else False
+
+
 class Hotkeys:
     """fire(target, down) is called on a worker thread, never inside the hook, so Windows cannot drop the hook."""
 

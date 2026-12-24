@@ -1,5 +1,5 @@
 """OSP 2 - OpiSoundTab: soundboard, voice studio and mixer."""
-__version__ = '3.3.1'
+__version__ = '3.3.2'
 
 import os
 

@@ -117,8 +117,8 @@ function fit(c) { /* sharp canvas at the current size */
   const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, hh);
   return [g, w, hh];
 }
-function toast(text, kind = 'info', undo) {
-  const t = h('.toast.' + kind, { style: { '--stay': (undo ? 7000 : kind === 'error' ? 6500 : 3200) + 'ms' } }, h('span', {}, text), undo && h('button', { type: 'button', onclick: () => { t.remove(); undo(); } }, 'Undo'));
+function toast(text, kind = 'info', undo, label = 'Undo') {
+  const t = h('.toast.' + kind, { style: { '--stay': (undo ? 7000 : kind === 'error' ? 6500 : 3200) + 'ms' } }, h('span', {}, text), undo && h('button', { type: 'button', onclick: () => { t.remove(); undo(); } }, label));
   const same = [...$('#toasts').children].find(x => x.firstChild.textContent === text);
   if (same) same.remove();
   $('#toasts').append(t);
