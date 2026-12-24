@@ -104,7 +104,7 @@ def stereo(x):
 def tidy_settings(s):
     """Settings of the right kind only. A file that was edited by hand or damaged must never stop OSP from starting."""
     s = dict(s) if isinstance(s, dict) else {}
-    want = {'strips': dict, 'buses': dict, 'globals': dict, 'devices': dict, 'keys': dict, 'voice_keys': dict, 'scenes': dict, 'bends': dict, 'cables': list, 'remote': dict, 'tone': str, 'voice': str}
+    want = {'strips': dict, 'buses': dict, 'globals': dict, 'devices': dict, 'keys': dict, 'voice_keys': dict, 'scenes': dict, 'bends': dict, 'cables': list, 'remote': dict, 'tone': str, 'voice': str, 'my_voice': str}
     for k, t in want.items():
         if k in s and not isinstance(s[k], t):
             print('[library] dropped a damaged setting:', k)

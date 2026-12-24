@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("OSP 2 Setup")]
 [assembly: AssemblyProduct("OSP 2")]
-[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
 
 static class Setup {
     const string Name = "OSP 2", Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OSP2";
@@ -114,7 +114,7 @@ static class Setup {
         Link(Menu, Exe(dir));
         if (desktop) Link(Desk, Exe(dir));
         using (var k = Registry.CurrentUser.CreateSubKey(Key)) {
-            k.SetValue("DisplayName", Name); k.SetValue("DisplayVersion", "3.1.0"); k.SetValue("Publisher", "OpiSoundTab");
+            k.SetValue("DisplayName", Name); k.SetValue("DisplayVersion", "3.2.0"); k.SetValue("Publisher", "OpiSoundTab");
             k.SetValue("DisplayIcon", Exe(dir)); k.SetValue("InstallLocation", dir);
             k.SetValue("UninstallString", "\"" + un + "\""); k.SetValue("QuietUninstallString", "\"" + un + "\" /S");
             k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);

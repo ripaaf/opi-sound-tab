@@ -1,4 +1,6 @@
 """Measures the engine offline: no devices needed. Run: python tests/test_dsp.py"""
+import ctypes
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -6,7 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
 from osp2.engine import SR, STRIPS, TAP_REC, Engine, resample
 
 T = {}
@@ -222,8 +225,83 @@ def voice_isolation():
     mix = e.test(own + np.resize(keys, own.shape))[1]
     talk_ = np.convolve(own[:, 0] ** 2, np.ones(960) / 960, 'same') > 1e-3
     err = db(mix[d:, 0][talk_[:len(own) - d]]) - db(own[:len(own) - d, 0][talk_[:len(own) - d]])
-    assert abs(keep) < 1.5 and max(left) < -40 and abs(err) < 1.5 and d < 2400, (keep, left, err, d)
+    assert abs(keep) < 1.5 and max(left) < -40 and abs(err) < 1.5 and d < 3500, (keep, left, err, d)
     return f'keyboard {left[0]} dB, fan {left[1]} dB, voice {keep:+.1f} dB, delay {d / 48:.0f} ms'
+
+
+def cleaner(mic, ref=None, aec=1, iso=1, me=0):
+    """Only the microphone's cleaner, mono."""
+    e = Engine(start=False)
+    n = len(mic) // 128 * 128
+    m, r, o = (np.ascontiguousarray(q[:n], np.float32) for q in (mic, np.zeros(n) if ref is None else ref, np.zeros(n)))
+    P = lambda q: q.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+    assert e.dll.osp_clean_test(P(m), P(r), P(o), n, aec, iso, .6, 1, me) == 0
+    return o
+
+
+def other():
+    """Another person: the other voice of Windows, saying something else."""
+    f = Path(tempfile.gettempdir()) / 'osp-test-voice-2.wav'
+    if not f.is_file():
+        subprocess.run(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $now = $s.Voice.Gender; "
+                        "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Gender -ne $now } | Select-Object -First 1; if ($v) { $s.SelectVoice($v.VoiceInfo.Name) } else { $s.Rate = -3 }; "
+                        f"$s.SetOutputToWaveFile('{f}', (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(48000, 'Sixteen', 'Mono'))); "
+                        "$s.Speak('Welcome back to the channel. Today we are looking at seven simple recipes that anybody can cook at home in ten minutes.')"], check=True)
+    import soundfile as sf
+    return sf.read(f, dtype='float32')[0]
+
+
+@test
+def speaker_echo():
+    """A video on the speakers reaches the mic through a room. It has to go, your voice has to stay."""
+    rng = np.random.default_rng(2)
+    own, video = talk()[:, 0], np.resize(other(), SR * 14)
+    video = video / video.std() * .08
+    room = rng.normal(0, 1, 7200) * np.exp(-np.arange(7200) / 1500) * .02
+    room[:1500] = 0
+    room[1500] = .5
+    back = np.fft.irfft(np.fft.rfft(video, 2 ** 20) * np.fft.rfft(room, 2 ** 20))[:len(video)] + rng.normal(0, 2e-4, len(video))
+    y = cleaner(back, video)
+    alone = db(y[SR * 5:]) - db(back[SR * 5:])
+    me = np.zeros(len(video))
+    me[SR * 8:SR * 8 + len(own)] = own[:SR * 6]
+    y = cleaner(back + me, video)
+    part = slice(SR * 8, SR * 8 + min(len(own), SR * 6))
+    c = np.fft.irfft(np.fft.rfft(y[part], 2 ** 20) * np.conj(np.fft.rfft(me[part], 2 ** 20)))[:4800]
+    d = int(c.argmax())
+    a, b = me[part][:-4800], y[part.start + d:part.stop + d - 4800]
+    like = float(a @ b / np.sqrt((a @ a) * (b @ b)))
+    assert alone < -40 and like > .93, (alone, like)
+    return f'speakers {alone:.0f} dB, your voice at the same time is {like * 100:.0f}% the same'
+
+
+@test
+def only_my_voice():
+    own, two = talk()[:, 0], other()
+    own, two = own / own.std() * .06, two / two.std() * .05
+    e, v = Engine(start=False), np.zeros(256, np.float32)
+    P = lambda q: q.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+    x = np.ascontiguousarray(np.resize(cleaner(np.resize(own, SR * 9)), SR * 9), np.float32)
+    assert e.dll.osp_learn(P(x), len(x), P(v)) > 200
+    e.dll.osp_me(P(v))
+    y = cleaner(np.r_[np.resize(own, SR * 4), np.resize(two, SR * 5), np.resize(own, SR * 4)], me=1)
+    first, away, back = (db(y[int(a * SR):int(b * SR)]) for a, b in ((1, 4), (5.5, 9), (9.5, 13)))
+    plain = cleaner(np.r_[np.resize(own, SR * 4), np.resize(two, SR * 5)])
+    e.dll.osp_me(None)
+    assert away - first < -15 and abs(back - first) < 3 and db(plain[int(5.5 * SR):]) - away > 12, (first, away, back)
+    return f'someone else {away - first:+.0f} dB, you {back - first:+.1f} dB afterwards'
+
+
+@test
+def light_without_networks():
+    """Without the large files (or on a slow computer) the small network does the work."""
+    code = "import sys, numpy as np; sys.path.insert(0, sys.argv[1]); import osp2.engine as E, pathlib; E.base_dir = lambda: pathlib.Path(sys.argv[2]); e = E.Engine(start=False); e.set('strip', 0, 'iso_on', 1); e.set('strip', 0, 'routeB', 1); x = np.random.default_rng(0).normal(0, .02, (96000, 2)).astype('f4'); y = e.test(x)[1]; print(e.clean()['mode'], 20 * np.log10(np.abs(y[48000:]).max() + 1e-9))"
+    with tempfile.TemporaryDirectory() as t:
+        (Path(t) / 'bin').mkdir()
+        shutil.copy(ROOT / 'osp2/bin/osp_engine.dll', Path(t) / 'bin')
+        r = subprocess.run([sys.executable, '-c', code, str(ROOT), t], capture_output=True, text=True).stdout.split()
+    assert r[0] == '1.0' and float(r[1]) < -40, r
+    return f'works, noise at {float(r[1]):.0f} dB'
 
 
 @test
@@ -246,8 +324,8 @@ def whispers_stay():
     st = lambda y: np.stack([y, y], 1).astype(np.float32)
     level = lambda y: 10 * np.log10(np.mean(y[:len(y) // 480 * 480].reshape(-1, 480) ** 2, 1) + 1e-12)
 
-    def kept(**p):  # share of the whispered moments that come out, the network is 42 ms late
-        y = new(iso_on=1, **p).test(st(np.append(x + room, np.zeros(2048))))[1][2016:, 0]
+    def kept(**p):  # share of the whispered moments that come out, the network is 70 ms late
+        y = new(iso_on=1, **p).test(st(np.append(x + room, np.zeros(4096))))[1][3360:, 0]
         a, b = level(x), level(y)[:len(level(x))]
         loud = a > np.percentile(a, 95) - 20
         return np.mean(b[loud] > a[loud] - 10)

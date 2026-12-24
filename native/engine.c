@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <xmmintrin.h>
+#include "clean.h"
 
 #define API __declspec(dllexport)
 #define SR 48000
@@ -62,6 +63,7 @@ static inline int silent(const float *x) {
     X(routeA, 0, 0, 2) X(routeB, 0, 0, 2) X(routeC, 0, 0, 2) X(routeD, 0, 0, 2) X(routeE, 0, 0, 2) X(routeF, 0, 0, 2) X(routeR, 0, 0, 2) /* cable level, 1 = unchanged */ \
     X(hpf_on, 0, 0, 1) X(hpf, 80, 20, 400) \
     X(nr_on, 0, 0, 1) X(nr, 18, 0, 40) X(iso_on, 0, 0, 1) X(iso, 0.6, 0, 1) X(whis, 1, 0, 1) /* noise removal, or voice isolation with a neural network */ \
+    X(aec, 1, 0, 1) X(me, 0, 0, 1) /* mic only: take out what the speakers play, keep only the voice that was learned */ \
     X(gate_on, 0, 0, 1) X(gate_thr, -45, -80, 0) X(gate_range, 40, 0, 80) X(gate_att, 2, 0.1, 50) X(gate_hold, 120, 0, 1000) X(gate_rel, 150, 10, 1000) \
     X(eq_on, 0, 0, 1) \
     X(eq1f, 100, 20, 20000) X(eq1g, 0, -18, 18) X(eq1q, 0.7, 0.2, 10) \
@@ -605,6 +607,9 @@ static void strip_coefs(Strip *s, const float *p) {
     bq_set(&s->mf2, LP, 14000 * pow(0.028, p[S_muff]), 0, 1.307);
 }
 
+static Clean *CL;              /* the microphone's cleaner */
+static float spk[BLK];         /* what the speakers play right now */
+static int offline;
 static void strip_process(int idx, float *x) {
     Strip *s = &ST[idx];
     float p[S_N];
@@ -627,14 +632,19 @@ static void strip_process(int idx, float *x) {
 
     /* Switching these changes the latency, so the switch hides behind a very short dip */
     int fx = p[S_fx_on] > 0.5f, hv_on = fx && p[S_human] > 0.5f;
-    int want = p[S_iso_on] > 0.5f && ISO[idx] ? 1 : p[S_nr_on] > 0.5f ? 2 : 0;
+    int cl = !idx && CL, want = p[S_iso_on] > 0.5f && (cl || ISO[idx]) ? 1 : p[S_nr_on] > 0.5f ? 2 : 0;
+    if (cl) want |= (p[S_aec] > 0.5f ? 16 : 0) | (p[S_me] > 0.5f ? 32 : 0);
     want |= hv_on ? 4 : fx && (fabsf(p[S_pitch]) > 0.01f || p[S_tune] > 0.01f) ? 8 : 0;
     int swap = 0;
     if (want != s->chain) {
         if (s->dip == 0) s->dip = 1;
-        else { s->chain = want; s->dip = 0; swap = 1; }
+        else { if (cl && !(s->chain & 49)) clean_fresh(CL); s->chain = want; s->dip = 0; swap = 1; }
     }
-    if (s->chain & 1) iso_process(&s->iso, ISO[idx], x, p[S_iso], p[S_whis]);
+    if (cl && s->chain & 49) {
+        CleanSet q = {s->chain & 16 ? 1.f : 0, s->chain & 1 ? 1.f : 0, p[S_iso], p[S_whis], s->chain & 32 ? 1.f : 0};
+        clean_block(CL, x, spk, BLK, &q, offline);
+        if (s->chain & 2) nr_process(&s->nr, x, p[S_nr]);
+    } else if (s->chain & 1) iso_process(&s->iso, ISO[idx], x, p[S_iso], p[S_whis]);
     else if (s->chain & 2) nr_process(&s->nr, x, p[S_nr]);
 
     /* gate */
@@ -1015,13 +1025,14 @@ typedef struct {
     float b[FSZ][2];
     volatile uint32_t w, r;
     void *stream;
-    volatile int open, primed, ch, cbmax, target, app;
+    volatile int open, primed, ch, cbmax, target, app, tight;
     volatile LONG xruns;
     volatile double last;
     double avg, ratio, nom; /* nom: device rate / 48000 */
     Rs rs;
 } Dev;
-static Dev DI[NIN + 1], DO[NBUS];
+#define HEAR 2 /* speakers that are listened to, so their sound can be taken out of the mic */
+static Dev DI[NIN + 1 + HEAR], DO[NBUS];
 static HANDLE ev;
 static inline uint32_t fill(const Dev *d) { return __atomic_load_n(&d->w, __ATOMIC_ACQUIRE) - __atomic_load_n(&d->r, __ATOMIC_ACQUIRE); }
 static int base_target(int n) { return n + n / 2 + 128 + (int)GP[G_safety] * 192; }
@@ -1033,7 +1044,7 @@ static int cb_in(const void *in, void *out, unsigned long n, const void *t, unsi
     uint32_t w = d->w;
     (void)out; (void)t; (void)fl;
     d->last = now_s();
-    if ((int)n > d->cbmax) { d->cbmax = (int)n; if (d->target < base_target((int)n)) d->target = base_target((int)n); }
+    if ((int)n > d->cbmax) { d->cbmax = (int)n; int t = d->tight ? (int)n + 96 : base_target((int)n); if (d->target < t) d->target = t; } /* the speakers have to be heard before the mic hears them */
     if (!x || fill(d) + n > FSZ - 8) return 0;
     for (unsigned long i = 0; i < n; i++, w++) {
         d->b[w & (FSZ - 1)][0] = x[i * d->ch];
@@ -1138,8 +1149,9 @@ static HRESULT STDMETHODCALLTYPE wt_done(IActivateAudioInterfaceCompletionHandle
 }
 static IActivateAudioInterfaceCompletionHandlerVtbl wt_vt = {wt_qi, wt_add, wt_rel, wt_done};
 
-typedef struct { HANDLE th, up; volatile int stop, err; DWORD pid; int exclude; } App;
-static App AP[NIN];
+typedef struct { HANDLE th, up; volatile int stop, err; DWORD pid; int exclude; wchar_t name[256]; } App;
+static App AP[NIN + 1 + HEAR];
+static IMMDevice *dev_named(IMMDeviceEnumerator *en, int out, const wchar_t *name);
 static HRESULT app_client(App *a, IAudioClient **cl) {
     HMODULE m = LoadLibraryA("mmdevapi.dll");
     HRESULT (WINAPI *act)(LPCWSTR, REFIID, PROPVARIANT *, IActivateAudioInterfaceCompletionHandler *, IActivateAudioInterfaceAsyncOperation **) =
@@ -1179,8 +1191,22 @@ static DWORD WINAPI app_loop(void *u) {
     WAVEFORMATEX f = {3 /* float */, 2, SR, SR * 8, 8, 32, 0};
     HRESULT r = CoInitializeEx(NULL, COINIT_MULTITHREADED);
     int com = SUCCEEDED(r);
-    r = app_client(a, &cl);
-    if (SUCCEEDED(r)) r = IAudioClient_Initialize(cl, AUDCLNT_SHAREMODE_SHARED, 0x00020000 | 0x00040000 /* loopback, events */, 200000, 0, &f, NULL);
+    IAudioClient *hush = NULL; IAudioRenderClient *rc = NULL; UINT32 room = 0;
+    if (a->name[0]) { /* everything that one pair of speakers plays */
+        IMMDeviceEnumerator *en = NULL; IMMDevice *dv = NULL;
+        r = CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void **)&en);
+        if (SUCCEEDED(r)) r = (dv = dev_named(en, 1, a->name)) ? IMMDevice_Activate(dv, &IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&cl) : E_FAIL;
+        if (SUCCEEDED(r)) r = IAudioClient_Initialize(cl, AUDCLNT_SHAREMODE_SHARED, 0x00020000 | 0x00040000 | 0x80000000 | 0x08000000 /* loopback, events, any format */, 200000, 0, &f, NULL);
+        /* silence of our own keeps the sound coming when nothing plays, so the time between speaker and mic stays the same */
+        if (SUCCEEDED(r) && SUCCEEDED(IMMDevice_Activate(dv, &IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&hush)) &&
+            SUCCEEDED(IAudioClient_Initialize(hush, AUDCLNT_SHAREMODE_SHARED, 0x80000000 | 0x08000000, 2000000, 0, &f, NULL)) && SUCCEEDED(IAudioClient_GetBufferSize(hush, &room)) &&
+            SUCCEEDED(IAudioClient_GetService(hush, &IID_IAudioRenderClient, (void **)&rc))) IAudioClient_Start(hush);
+        if (dv) IMMDevice_Release(dv);
+        if (en) IMMDeviceEnumerator_Release(en);
+    } else {
+        r = app_client(a, &cl);
+        if (SUCCEEDED(r)) r = IAudioClient_Initialize(cl, AUDCLNT_SHAREMODE_SHARED, 0x00020000 | 0x00040000 /* loopback, events */, 200000, 0, &f, NULL);
+    }
     if (SUCCEEDED(r)) r = IAudioClient_SetEventHandle(cl, e);
     if (SUCCEEDED(r)) r = IAudioClient_GetService(cl, &IID_IAudioCaptureClient, (void **)&cap);
     if (SUCCEEDED(r)) r = IAudioClient_Start(cl);
@@ -1190,6 +1216,7 @@ static DWORD WINAPI app_loop(void *u) {
     while (SUCCEEDED(r) && !a->stop) {
         UINT32 n = 0;
         WaitForSingleObject(e, 100);
+        if (rc) { UINT32 full = 0; BYTE *b; if (SUCCEEDED(IAudioClient_GetCurrentPadding(hush, &full)) && full < room / 2 && SUCCEEDED(IAudioRenderClient_GetBuffer(rc, room - full, &b))) IAudioRenderClient_ReleaseBuffer(rc, room - full, 2 /* silent */); }
         while (!a->stop && SUCCEEDED(r = IAudioCaptureClient_GetNextPacketSize(cap, &n)) && n) {
             BYTE *b; DWORD fl = 0;
             if (FAILED(r = IAudioCaptureClient_GetBuffer(cap, &b, &n, &fl, NULL, NULL))) break;
@@ -1199,6 +1226,9 @@ static DWORD WINAPI app_loop(void *u) {
         }
     }
     d->open = 0;
+    if (hush) IAudioClient_Stop(hush);
+    if (rc) IAudioRenderClient_Release(rc);
+    if (hush) IAudioClient_Release(hush);
     if (cl) IAudioClient_Stop(cl);
     if (cap) IAudioCaptureClient_Release(cap);
     if (cl) IAudioClient_Release(cl);
@@ -1440,13 +1470,13 @@ API int osp_guard(const wchar_t *lib) {
 API int osp_kept_out(void) { return kept_out; }
 
 API int osp_close(int out, int idx) {
-    if (idx < 0 || idx >= (out ? NBUS : NIN + 1)) return -1;
+    if (idx < 0 || idx >= (out ? NBUS : NIN + 1 + HEAR)) return -1;
     Dev *d = out ? &DO[idx] : &DI[idx];
-    if (!out && idx < NIN && AP[idx].th) {
+    if (!out && AP[idx].th) {
         AP[idx].stop = 1;
         WaitForSingleObject(AP[idx].th, 6000);
         CloseHandle(AP[idx].th); CloseHandle(AP[idx].up);
-        AP[idx].th = NULL; d->app = 0;
+        AP[idx].th = NULL; d->app = d->tight = 0;
         return 0;
     }
     if (!d->stream) return 0;
@@ -1471,7 +1501,7 @@ API int osp_open_app(int idx, DWORD pid, int exclude) {
     dev_reset(&DI[idx], 2, SR);
     DI[idx].app = 1;
     DI[idx].target += 800; /* nobody plays an instrument through this, so rather 17 ms later than one click */
-    AP[idx].stop = 0; AP[idx].err = E_FAIL; AP[idx].pid = pid; AP[idx].exclude = exclude;
+    AP[idx].stop = 0; AP[idx].err = E_FAIL; AP[idx].pid = pid; AP[idx].exclude = exclude; AP[idx].name[0] = 0;
     AP[idx].up = CreateEventA(NULL, TRUE, FALSE, NULL);
     AP[idx].th = CreateThread(NULL, 0, app_loop, (void *)(intptr_t)idx, 0, NULL);
     WaitForSingleObject(AP[idx].up, 6000);
@@ -1520,6 +1550,10 @@ static void render(const float *tin, float *tout) {
         else in_pull(&DI[c], x[IN_STRIP[c]]);
     }
     in_pull(&DI[PROBE], probe);
+    if (!tin) {
+        memset(spk, 0, sizeof spk);
+        for (int k = NIN + 1; k < NIN + 1 + HEAR; k++) if (DI[k].open) { float q[BLK * 2]; in_pull(&DI[k], q); for (int i = 0; i < BLK; i++) spk[i] += 0.5f * (q[i * 2] + q[i * 2 + 1]); }
+    }
     int tst[NBUS] = {0};
     memset(inj, 0, sizeof inj);
     memcpy(raw, x[0], sizeof raw);
@@ -1652,6 +1686,46 @@ static DWORD WINAPI loop(void *u) {
 }
 
 /* ------------------------------------------------------------------ API */
+static const wchar_t *folder(void) { /* where this file is, the networks are next to it */
+    static wchar_t p[MAX_PATH]; HMODULE m = NULL;
+    if (!p[0] && GetModuleHandleExW(6, (LPCWSTR)(void *)folder, &m) && GetModuleFileNameW(m, p, MAX_PATH)) { wchar_t *e = wcsrchr(p, L'\\'); if (e) *e = 0; }
+    return p;
+}
+/* Listen to what a pair of speakers plays (k: 0 or 1). name NULL: stop. */
+API int osp_hear(int k, const wchar_t *name) {
+    int idx = NIN + 1 + k;
+    if (k < 0 || k >= HEAR) return -1;
+    osp_close(0, idx);
+    if (!name) return 0;
+    Sleep(5);
+    dev_reset(&DI[idx], 2, SR);
+    DI[idx].app = 1; DI[idx].tight = 1; DI[idx].target = 480 + 96;
+    AP[idx].stop = 0; AP[idx].err = E_FAIL;
+    wcsncpy(AP[idx].name, name, 255); AP[idx].name[255] = 0;
+    AP[idx].up = CreateEventA(NULL, TRUE, FALSE, NULL);
+    AP[idx].th = CreateThread(NULL, 0, app_loop, (void *)(intptr_t)idx, 0, NULL);
+    WaitForSingleObject(AP[idx].up, 6000);
+    int e = AP[idx].err;
+    if (e) osp_close(0, idx);
+    return e;
+}
+API void osp_me(const float *voice) { if (CL) clean_me(CL, folder(), voice); }
+API void osp_listen(int on) { if (CL) clean_listen(CL, on); }
+API int osp_heard(void) { return CL ? clean_heard(CL, NULL) : 0; }
+API int osp_learned(float *voice) { const float *x = NULL; int n = CL ? clean_heard(CL, &x) : 0; return n ? clean_learn(folder(), x, n, voice) : -2; }
+API int osp_learn(const float *x, int n, float *voice) { return clean_learn(folder(), x, n, voice); }
+API void osp_clean_stat(float *o) { memset(o, 0, sizeof(float) * 8); if (CL) clean_stat(CL, o); }
+/* the cleaner alone, for tests: mono mic and speakers in, mono out */
+API int osp_clean_test(const float *mic, const float *ref, float *out, int n, float aec, float iso, float strict, float whis, float me) {
+    CleanSet s = {aec, iso, strict, whis, me}; float x[BLK * 2];
+    if (run || !CL) return -1;
+    for (int i = 0; i + BLK <= n; i += BLK) {
+        for (int k = 0; k < BLK; k++) x[k * 2] = x[k * 2 + 1] = mic[i + k];
+        clean_block(CL, x, ref + i, BLK, &s, 1);
+        for (int k = 0; k < BLK; k++) out[i + k] = x[k * 2];
+    }
+    return 0;
+}
 API int osp_init(const wchar_t *pa_dll, int start) {
     static int done = 0;
     if (!done) {
@@ -1663,7 +1737,7 @@ API int osp_init(const wchar_t *pa_dll, int start) {
         for (int s = 0; s < NSTRIP; s++) {
             for (int i = 0; i < S_N; i++) SP[s][i] = SI[i].def;
             strip_ver[s] = 1;
-            ISO[s] = rnnoise_create(net); /* NULL would mean: use the simple noise removal */
+            ISO[s] = rnnoise_create(net); if (!s) CL = clean_new(ISO[0], folder()); /* NULL would mean: use the simple noise removal */
             ST[s].iso.lvl = -75; ST[s].hv.seed = 12345 + s; ST[s].hv.ts = -1e9;
             ST[s].ps.ratio = 1; ST[s].ggain = 1; ST[s].dsg = 1; ST[s].duckg = 1;
         }
@@ -1695,7 +1769,7 @@ API int osp_init(const wchar_t *pa_dll, int start) {
     return 0;
 }
 API void osp_shutdown(void) {
-    for (int i = 0; i <= NIN; i++) osp_close(0, i);
+    for (int i = 0; i <= NIN + HEAR; i++) osp_close(0, i);
     for (int i = 0; i < NBUS; i++) osp_close(1, i);
     if (run) { run = 0; SetEvent(ev); WaitForSingleObject(th, 1000); CloseHandle(th); timeEndPeriod(1); }
 }
@@ -1709,6 +1783,7 @@ API int osp_feed(int in, int bus) {
 API int osp_test(const float *mic, const float *line, float *a, float *b, float *c, int frames) {
     float in[NIN * BLK * 2] = {0}, out[NBUS * BLK * 2];
     if (run) return -1;
+    offline = 1;
     for (int i = 0; i + BLK <= frames; i += BLK) {
         memcpy(in, mic + i * 2, sizeof(float) * BLK * 2);
         memcpy(in + BLK * 2, line + i * 2, sizeof(float) * BLK * 2);

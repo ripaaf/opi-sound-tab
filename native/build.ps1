@@ -16,6 +16,13 @@ try {
     gcc -c -o "$obj\model.o" model.S
     Pop-Location
     if ($LASTEXITCODE) { throw 'engine build failed: model' }
+    # The networks for the microphone. Once for every processor, once for those with AVX2.
+    $net = '-O3', '-fno-math-errno', '-fno-trapping-math', '-ffp-contract=fast', '-Wall', '-Wextra', '-Wno-psabi'
+    gcc @net -msse2 -c -o "$obj\net.o" "$PSScriptRoot\net\net.c"
+    if (-not $LASTEXITCODE) { gcc @net -mavx2 -mfma '-Wa,-muse-unaligned-vector-move' -DNET_AVX2 -c -o "$obj\net_avx2.o" "$PSScriptRoot\net\net.c" }
+    if (-not $LASTEXITCODE) { gcc -O3 -msse2 -fno-math-errno -fno-trapping-math -Wall -Wextra @def -c -o "$obj\echo.o" "$PSScriptRoot\echo.c" }
+    if (-not $LASTEXITCODE) { gcc -O3 -msse2 -fno-math-errno -fno-trapping-math -Wall -Wextra -c -o "$obj\clean.o" "$PSScriptRoot\clean.c" }
+    if ($LASTEXITCODE) { throw 'engine build failed: networks' }
     gcc -O3 -msse2 -fno-math-errno -fno-trapping-math -fno-signed-zeros -fassociative-math -Wall -Wextra -shared -static -s -o $Out "$PSScriptRoot\engine.c" "$PSScriptRoot\decode.c" "$PSScriptRoot\window.c" (Get-ChildItem "$obj\*.o").FullName -lwinmm -lole32 -luuid
     if ($LASTEXITCODE) { throw 'engine build failed' }
 } finally { Remove-Item -Recurse -Force $obj }

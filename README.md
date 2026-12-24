@@ -27,6 +27,7 @@ Tidak mau mengganti nama kabel? Pilih `CABLE Input` di **B Stream**, lalu `CABLE
 - **Volume kabel**: arahkan mouse ke kabel, lalu tarik label persen naik atau turun. Klik dua kali untuk 100 %. Tombol x mencabut kabel.
 - **Kabel banyak dan ruwet?** Tarik badan kabel ke mana saja, bentuknya tersimpan. Arahkan mouse ke kabel atau kotak sumber untuk melihat sambungannya saja, klik kabel supaya tetap menyala. Klik dua kali meluruskan satu kabel, **Tidy cables** merapikan semuanya.
 - Kabel yang dicolok ke soket yang sama punya lubang sendiri-sendiri.
+- **Cabut**: tarik ujung kabel keluar dari soketnya, lalu lepas di tempat kosong. **Undo** memasangnya lagi.
 - **Pindah colokan**: tarik ujung kabel ke soket lain. Volumenya ikut pindah.
 - **Add a source**: ambil suara dari satu program (Chrome, game, Spotify), semua suara PC, atau mic kedua. Program langsung ditangkap dari Windows tanpa kabel virtual, dan tersambung lagi sendiri setelah dibuka ulang. Maksimal 8. Program telepon seperti Discord hanya dicolok ke **Recording**, supaya lawan bicara tidak mendengar suaranya sendiri. Butuh Windows 10 versi 2004 atau lebih baru.
 - **Merge everything into Stream**: semua sumber jadi satu mic yang didengar orang lain.
@@ -48,7 +49,10 @@ OSP tidak memasang driver sendiri. Windows hanya menerima driver audio yang dita
   **Start early** ikut menyimpan 5 sampai 60 detik sebelum tombol Record ditekan. Bisa jeda, berhenti sendiri setelah waktu tertentu, dan simpan sebagai WAV, FLAC, atau MP3. **Remember the last seconds** mengingat 5 detik sampai 5 menit terakhir untuk disimpan belakangan. Keduanya bisa dimatikan, dan kalau mati OSP tidak menyimpan suara apa pun di memori. Klik gelombang suara untuk mulai dari situ, atau potong bagian yang bagus.
 - **Look** (di Setup): MiniDisc, Midnight, Liminal, Y2K Candy, Deep Ocean (gelap), dan Carnival (terang). Bagian atas jendela ikut warnanya. Tombol setengah lingkaran di sana mengganti look. **Full animation** bisa dimatikan untuk PC yang lambat.
 - **Voice > Simple**: pilih suara mic dan voice changer. **Set up my voice for me** mengukur ruangan dan suaramu, lalu mengatur level dan peredam suara.
-  - **Voice isolation** (standar): hanya suaramu yang lewat. Keyboard, mouse, kipas, dengung, dan musik dibuang oleh AI kecil (RNNoise) yang jalan di PC kamu tanpa internet. **How strict** lebih tinggi juga menutup suara orang lain yang lebih pelan. TV atau orang yang keras di dekat mic masih bisa terdengar. **Keep whispers** mengenali bisikan dekat mic, membiarkannya lewat, dan mengeraskannya sedikit.
+  - **Voice isolation** (standar): hanya suara manusia yang lewat. Keyboard, mouse, kipas, dengung, dan musik dibuang oleh AI (DPDFNet) yang jalan di PC kamu tanpa internet. **How strict** lebih tinggi juga menutup suara orang lain yang lebih pelan. **Keep whispers** mengenali bisikan dekat mic, membiarkannya lewat, dan mengeraskannya sedikit.
+  - **Remove speaker sound** (nyala dari awal): membuang apa yang keluar dari speaker kamu, misalnya video, musik, dan suara lawan bicara, supaya tidak masuk lagi ke mic dan orang lain tidak mendengar gemanya sendiri. OSP mendengarkan speaker yang dipilih di **A Headphones** dan speaker bawaan Windows.
+  - **Only my voice**: juga menutup suara orang lain di ruanganmu. Klik **Teach OSP my voice** dan bicara sekitar sepuluh detik. Yang dipelajari hanya disimpan di PC kamu, tidak ikut ke file backup, dan bisa dihapus dengan **Forget**.
+  - Di PC yang terlalu sibuk, OSP pindah sendiri ke AI yang lebih ringan (RNNoise) supaya suaranya tidak putus. Voice isolation menunda mic sekitar 70 ms, **Only my voice** sekitar 80 ms.
   - **Voice changer**: 59 suara dalam 5 kelompok yang bisa dilipat. Klik kanan sebuah suara untuk memberinya hotkey. Tekan hotkey itu lagi untuk kembali ke suaramu. Suara di **People** mengatur nada dan ukuran mulut terpisah, dan menyesuaikan diri dengan tinggi suaramu. Setelah memilih suara, putar **Pitch**, **Small mouth**, **Airy**, **Melody**, dan **Rough** sampai pas.
 - **Voice > Studio**: EQ 6 titik, low cut, voice isolation, noise removal, gate, human voice, compressor, de-esser, pitch, hard tune, echo, reverb, limiter, dan 4 scene (simpan, muat, hapus).
 - **Mixer** di kanan: tombol A, B, C mengirim tiap sumber ke Headphones, Stream, atau Aux. Klik dua kali fader untuk reset.
@@ -120,7 +124,7 @@ pip install -r requirements.txt
 python -m osp2
 ```
 
-- `native/engine.c`: semua proses audio (C, 48 kHz). `native/decode.c`: membaca format lewat Windows. `native/window.c`: bagian atas jendela. Build dengan `native/build.ps1` (butuh gcc). `native/voice.h`: voice changer. `native/whisper.h`: pengenal bisikan. `native/rnnoise/`: RNNoise, lisensi BSD.
+- `native/engine.c`: semua proses audio (C, 48 kHz). `native/decode.c`: membaca format lewat Windows. `native/window.c`: bagian atas jendela. Build dengan `native/build.ps1` (butuh gcc). `native/voice.h`: voice changer. `native/whisper.h`: pengenal bisikan. `native/rnnoise/`: RNNoise, lisensi BSD. `native/clean.c`: rantai pembersih mic. `native/echo.c`: penghilang suara speaker. `native/net/`: penjalan jaringan saraf dan lisensi modelnya.
 - `osp2/`: aplikasi Python dan tampilan (`osp2/ui`). `osp2/server.py` menghubungkan jendela dan perangkat lain ke aplikasi. `remote.html` adalah halaman untuk HP.
 - `packaging/` dan `build.ps1`: membuat kedua file di `dist` (butuh `pip install pyinstaller`).
 - `tests/`: `test_dsp.py` (kualitas audio), `test_app.py` (logika), `test_formats.py` (format suara), `test_server.py` (jaringan dan izin), `test_repair.py` (kerusakan), `test_startup.py` (buka otomatis), `test_update.py` (update), `test_apps.py` (menangkap suara program lain), `test_devices.py` (perangkat asli).

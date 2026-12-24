@@ -261,6 +261,6 @@ def self_test(version):
     from .engine import Engine, base_dir
     from .server import FILES as PAGES
     e = Engine(start=False)
-    ok = __version__ == version and len(e.info['strip']) > 20 and all((base_dir() / 'ui' / f).is_file() for f in ('index.html', 'app.js', 'core.js', 'style.css')) and PAGES
+    ok = __version__ == version and len(e.info['strip']) > 20 and e.clean()['mode'] == 2 and all((base_dir() / 'ui' / f).is_file() for f in ('index.html', 'app.js', 'core.js', 'style.css')) and PAGES
     import webview  # noqa: F401
     return 0 if ok else 3

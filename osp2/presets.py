@@ -6,23 +6,23 @@ _iso = lambda strict: {'iso_on': 1, 'iso': strict, 'nr_on': 0, 'gate_on': 0}
 
 # Voice quality: what the microphone chain does before any effect
 TONES = {
-    'isolation': {'label': 'Voice isolation', 'hint': 'Only your voice. Keyboard, mouse, fan and music are gone.', 'p': {
-        'hpf_on': 1, 'hpf': 75, **_iso(.6), 'eq_on': 1, **_eq((110, 1, .7), (280, -1.5, 1), (700, 0, 1), (2600, 1, .8), (4800, 1.5, .8), (11000, 2, .7)),
+    'isolation': {'label': 'Voice isolation', 'hint': 'Only voices. Keyboard, mouse, fan, music and your speakers are gone.', 'p': {
+        'aec': 1, 'hpf_on': 1, 'hpf': 75, **_iso(.6), 'eq_on': 1, **_eq((110, 1, .7), (280, -1.5, 1), (700, 0, 1), (2600, 1, .8), (4800, 1.5, .8), (11000, 2, .7)),
         'ds_on': 1, 'ds': .4, 'ds_f': 6000, **_comp(-22, 2.5, 10, 140, 10, 5)}},
     'natural': {'label': 'Natural', 'hint': 'You and a little of your room. Only takes hiss and rumble away.', 'p': {
-        'hpf_on': 1, 'hpf': 70, 'iso_on': 0, 'nr_on': 1, 'nr': 14, 'gate_on': 0, 'eq_on': 1, **_eq((110, 0, .7), (260, -1, 1), (700, 0, 1), (2600, 0, .9), (4500, 1, .8), (11000, 1.5, .7)),
+        'aec': 1, 'hpf_on': 1, 'hpf': 70, 'iso_on': 0, 'nr_on': 1, 'nr': 14, 'gate_on': 0, 'eq_on': 1, **_eq((110, 0, .7), (260, -1, 1), (700, 0, 1), (2600, 0, .9), (4500, 1, .8), (11000, 1.5, .7)),
         'ds_on': 1, 'ds': .3, 'ds_f': 6000, **_comp(-20, 2, 14, 160, 12, 3)}},
     'broadcast': {'label': 'Broadcast', 'hint': 'Deep, close and steady, like a radio host.', 'p': {
-        'hpf_on': 1, 'hpf': 60, **_iso(.45), 'eq_on': 1, **_eq((130, 4.5, .7), (330, -4, 1.1), (800, -1, 1), (2800, 1.5, .9), (5000, 3, .8), (11000, 2.5, .7)),
+        'aec': 1, 'hpf_on': 1, 'hpf': 60, **_iso(.45), 'eq_on': 1, **_eq((130, 4.5, .7), (330, -4, 1.1), (800, -1, 1), (2800, 1.5, .9), (5000, 3, .8), (11000, 2.5, .7)),
         'ds_on': 1, 'ds': .6, 'ds_f': 5800, **_comp(-30, 4.5, 5, 110, 8, 13)}},
     'stream': {'label': 'Streamer', 'hint': 'Bright and up front. Every word cuts through game sound.', 'p': {
-        'hpf_on': 1, 'hpf': 100, **_iso(.75), 'eq_on': 1, **_eq((140, 0, .7), (350, -3.5, 1), (900, 0, 1), (3000, 3.5, .8), (5500, 3, .9), (12000, 2, .7)),
+        'aec': 1, 'hpf_on': 1, 'hpf': 100, **_iso(.75), 'eq_on': 1, **_eq((140, 0, .7), (350, -3.5, 1), (900, 0, 1), (3000, 3.5, .8), (5500, 3, .9), (12000, 2, .7)),
         'ds_on': 1, 'ds': .6, 'ds_f': 5800, **_comp(-28, 4, 4, 90, 6, 11)}},
     'soft': {'label': 'Soft', 'hint': 'For quiet talking at night. Lifts whispers, stays gentle.', 'p': {
-        'hpf_on': 1, 'hpf': 65, **_iso(.15), 'eq_on': 1, **_eq((160, 2.5, .7), (420, -1.5, 1), (900, 0, 1), (3200, -1.5, .9), (7000, 1, .7), (12000, 4, .7)),
+        'aec': 1, 'hpf_on': 1, 'hpf': 65, **_iso(.15), 'eq_on': 1, **_eq((160, 2.5, .7), (420, -1.5, 1), (900, 0, 1), (3200, -1.5, .9), (7000, 1, .7), (12000, 4, .7)),
         'ds_on': 1, 'ds': .75, 'ds_f': 5500, **_comp(-42, 3.2, 15, 240, 14, 17)}},
     'raw': {'label': 'Raw', 'hint': 'No processing. Exactly what the mic hears.', 'p': {
-        'hpf_on': 0, 'nr_on': 0, 'iso_on': 0, 'gate_on': 0, 'eq_on': 0, 'ds_on': 0, 'comp_on': 0}},
+        'aec': 0, 'hpf_on': 0, 'nr_on': 0, 'iso_on': 0, 'gate_on': 0, 'eq_on': 0, 'ds_on': 0, 'comp_on': 0}},
 }
 # "Natural" up to version 2.5. Whoever still has exactly this gets voice isolation, the new standard.
 OLD_NATURAL = {'nr': 14, 'eq1g': 0, 'eq2f': 260, 'eq2g': -1.5, 'eq3g': 0, 'eq4g': 0, 'eq5f': 4500, 'eq5g': 1.5, 'eq6f': 11000, 'eq6g': 1.5,

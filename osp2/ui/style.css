@@ -272,6 +272,8 @@ option, optgroup { background: var(--panel); color: var(--ink); }
 .plug .pin { display: none; } .plug .pin rect { fill: #d9dde2; stroke: #4b5058; stroke-width: 1; } .plug .pin path { stroke: #4b5058; stroke-width: 1.500; } .plug .pin .barrel { fill: var(--w); stroke: var(--dark); } .plug .pin .shine { fill: rgb(255 255 255 / .4); stroke: none; }
 .plug.free .pin { display: block; } .plug.free .cap { display: none; }
 .fresh .cap { animation: snap .34s var(--spring); } @keyframes snap { from { transform: scale(1.900); } }
+.pulltip { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; background: var(--ink); color: var(--panel); border-radius: 7px; padding: 5px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; } .pulltip[hidden] { display: none; }
+.wires > g.free { opacity: .75; }
 .falls { pointer-events: none; animation: falls .7s ease-in both; } @keyframes falls { 35% { opacity: 1; } to { opacity: 0; } }
 .wires .idle { opacity: .28; } .recend.idle .jack { opacity: .5; }
 .opt > div { flex-wrap: wrap; min-width: 0; } .opt select { min-width: 0; max-width: 100%; }
@@ -287,6 +289,7 @@ option, optgroup { background: var(--panel); color: var(--ink); }
 .jack { flex: none; width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; touch-action: none; cursor: grab; position: relative; z-index: 2; background: conic-gradient(var(--metal1), var(--metal2), var(--metal1), var(--metal2), var(--metal1)); box-shadow: 0 0 0 1px rgb(0 0 0 / .35), 0 2px 5px rgb(var(--shadow) / .35); transition: box-shadow .15s, transform .16s var(--spring); }
 .jack i { width: 20px; height: 20px; border-radius: 50%; background: #111318; box-shadow: 0 0 0 4px var(--w, var(--ink)); }
 .jack.full i { opacity: 0; } .jack.full::before { content: ""; position: absolute; inset: 7px; border-radius: 15px; background: #111318; box-shadow: inset 0 2px 5px #000, 0 0 0 2px var(--w, var(--ink)); }
+.jack.room::after { content: ""; position: absolute; left: 50%; top: 50%; width: 15px; height: 15px; margin: -7.500px; border-radius: 50%; transform: translateY(var(--spare)); background: linear-gradient(var(--w), var(--w)) 50% / 7px 1.500px no-repeat, linear-gradient(var(--w), var(--w)) 50% / 1.500px 7px no-repeat, #1b1e26; box-shadow: 0 0 0 1.500px var(--w), inset 0 1px 3px #000; opacity: .85; }
 .jack.armed { box-shadow: 0 0 0 4px var(--accent); } .jack.want { animation: want 1s var(--io) infinite alternate; }
 @keyframes want { to { box-shadow: 0 0 0 5px var(--accent); } }
 @media (hover: hover) { .jack:hover { transform: scale(1.08); } }
@@ -400,3 +403,4 @@ option, optgroup { background: var(--panel); color: var(--ink); }
 @media (max-width: 1100px) { .strip .nm { font-size: 13px; letter-spacing: -.03em; } .strip { padding: 0 2px; } }
 .gauge { height: 8px; border-radius: 4px; background: var(--well); overflow: hidden; margin: 8px 0; } .gauge i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform .25s linear; }
 .notes { white-space: pre-wrap; max-height: 260px; overflow: auto; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 10px 0; line-height: 1.5; user-select: text; } .upd .row { margin-top: 10px; }
+.gauge.big { height: 14px; border-radius: 7px; margin: 16px 0 4px; } .fine .row { flex: none; }

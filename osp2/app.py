@@ -16,7 +16,7 @@ import numpy as np
 import soundfile as sf
 
 from . import __version__, apps, server, startup, update
-from .engine import BUSES, IN_STRIP, NOUT, PROBE, SR, STRIPS, TAP_REC, Engine
+from .engine import VIRTUAL, BUSES, IN_STRIP, NOUT, PROBE, SR, STRIPS, TAP_REC, FP, Engine
 from .hotkeys import Hotkeys, normalize
 from .library import AUDIO_EXT, LONG, MEMORY_BUDGET, NBANKS, NPADS, TAKE_FMT, Library, clean_pad, num, pretty_name
 from .presets import OLD_NATURAL, TONES, VOICES
@@ -71,6 +71,8 @@ class App:
         if not s.get('strips'):  # new users start with a clean, tidy mic instead of a raw one
             s['strips'], s['tone'] = {'mic': {**START['mic'], **TONES['isolation']['p']}}, 'isolation'
             s['globals'] = {'tap0': TAP_REC}
+        if s.get('tone') == 'raw':  # exactly what the mic hears
+            s['strips'].setdefault('mic', {}).setdefault('aec', 0)
         for n in STRIPS:
             s['strips'][n] = {**START[n], **self._sane('strip', s['strips'].get(n))}
             s['strips'][n].pop('solo', None)
@@ -89,6 +91,7 @@ class App:
         self._no_loops()
         self._push_all()
         self._remember()
+        self._know_me()
         self._e.set('global', 0, 'tap1', 3)
         self._hot = Hotkeys(self._fire)
         self._rebind()
@@ -164,6 +167,8 @@ class App:
     def _push(self, scope, idx, name, value):
         if scope == 'strip' and idx == 0 and name == 'mute' and self._s['ptt'] and not self._ptt:
             value = 1
+        if scope == 'strip' and idx == 0 and name == 'aec':
+            self._e.echo = value > .5
         self._e.set(scope, idx, name, value)
 
     def _push_all(self):
@@ -210,7 +215,7 @@ class App:
             'keys': s['keys'], 'voice_keys': s['voice_keys'], 'scenes': {k: v['name'] for k, v in dict(s['scenes']).items()},
             **{k: s[k] for k in PAGE_PREFS},
             'remote': {'on': bool(self._hub and self._hub.remote), 'live': sum(map(self._hub.online, list(s['remote']['devices']))) if self._hub else 0},
-            'startup': startup.look(), 'update': self._up.new['version'] if self._up.new else '', 'first_run': self._lib.first_run, 'migrated': s.get('migrated', 0), 'notice': self._lib.notice,
+            'knows_me': bool(s.get('my_voice')), 'startup': startup.look(), 'update': self._up.new['version'] if self._up.new else '', 'first_run': self._lib.first_run, 'migrated': s.get('migrated', 0), 'notice': self._lib.notice,
             'takes': self._lib.list_takes(self._rec and self._rec['path']), 'folder': str(self._lib.root),
         }
 
@@ -259,7 +264,7 @@ class App:
                 's': self._e.spectrum(int(spec), 48) if spec >= 0 else None}
 
     def stats(self):
-        return {f'{k}{i}': {**self._e.stat(k, i), 'state': v['state']} for (k, i), v in list(self._e.status.items())}
+        return {**{f'{k}{i}': {**self._e.stat(k, i), 'state': v['state']} for (k, i), v in list(self._e.status.items())}, 'clean': self._e.clean()}
 
     @staticmethod
     def _cable_pair(name):
@@ -757,7 +762,7 @@ class App:
         """Best first guess for every slot, used by the first-time setup."""
         e = self._e
         inp, out = e.default_device('in') or {}, e.default_device('out') or {}
-        virtual = ('CABLE', 'Voicemeeter', 'VBMatrix', 'Steam Streaming', 'Virtual')
+        virtual = VIRTUAL
         real = lambda kind: next((d for d in e.devices[kind] if d['api'] == 'WASAPI' and not any(v in d['name'] for v in virtual)), {})
         if any(v in out.get('name', '') for v in virtual):
             out = real('out') or out
@@ -1370,6 +1375,60 @@ class App:
         b = m[:len(m) // 960 * 960].reshape(-1, 960)
         return 20 * np.log10(np.sqrt(np.mean(np.square(b), axis=1)) + 1e-7)
 
+    # ---------------------------------------------------------------- only your voice
+    def _know_me(self):
+        try:
+            v = np.frombuffer(base64.b64decode(self._s.get('my_voice') or ''), np.float32)
+        except ValueError:
+            v = np.zeros(0)
+        ok = v.size == 256 and np.isfinite(v).all()
+        if not ok:
+            self._s.pop('my_voice', None)
+        self._e.dll.osp_me(np.ascontiguousarray(v, np.float32).ctypes.data_as(FP) if ok else None)
+        return ok
+
+    def learn_me(self):
+        """Start to collect your voice. Only what sounds like talking is kept, and only until it is learned."""
+        if self._e.status.get(('in', 0), {}).get('state') != 'on':
+            raise AppError('Choose your microphone in Setup first.')
+        if self._s['strips']['mic'].get('mute'):
+            raise AppError('Your mic is muted. Unmute it first.')
+        if not self._s['strips']['mic'].get('iso_on'):
+            self._e.set('strip', 0, 'iso_on', 1)
+        self._e.set('strip', 0, 'me', 0)
+        self._e.dll.osp_listen(1)
+
+    def learn_state(self):
+        """How much was heard, 0 to 1. At 1 the voice is learned and switched on."""
+        got = self._e.dll.osp_heard() / (SR * 6)
+        if got < 1:
+            return round(got, 3)
+        v = np.zeros(256, np.float32)
+        self._e.dll.osp_listen(0)
+        n = self._e.dll.osp_learned(v.ctypes.data_as(FP))
+        self._learn_end()
+        if n < 0 or not np.isfinite(v).all():
+            raise AppError('That did not work. Try again and talk a little louder.')
+        self._s['my_voice'] = base64.b64encode(v.tobytes()).decode()
+        self._know_me()
+        self.set('strip', 0, 'me', 1)
+        self._changed()
+        return 1
+
+    def _learn_end(self):
+        self._e.dll.osp_listen(0)
+        for k in ('iso_on', 'me'):
+            self._e.set('strip', 0, k, self._s['strips']['mic'].get(k, 0))
+
+    def learn_cancel(self):
+        self._learn_end()
+
+    def forget_me(self):
+        self._s.pop('my_voice', None)
+        self.set('strip', 0, 'me', 0)
+        self._know_me()
+        self._changed()
+
     def tune_noise(self):
         self._noise = float(np.percentile(self._levels(self._capture(4, 2.2)), 60))
         return round(self._noise, 1)
@@ -1612,8 +1671,11 @@ class App:
         if not path:
             return None
         self._lib.save(True)
+        d = json.loads(self._lib.file.read_text(encoding='utf-8'))
+        for k in ('my_voice', 'remote'):  # what describes your voice, and who may connect, stays on this computer
+            d['settings'].pop(k, None)
         with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:
-            z.write(self._lib.file, 'osp2.json')
+            z.writestr('osp2.json', json.dumps(d, indent=1, ensure_ascii=False))
             for f in {p['file'] for p in dict(self._lib.pads).values() if not self._lib.missing(p)}:
                 z.write(self._lib.sounds / f, f'sounds/{f}')
         return str(path)
@@ -1642,7 +1704,7 @@ class App:
                                 self._drop(name)
                                 self._retire(old)  # a different sound with the same name is kept in "removed"
                                 old.write_bytes(new)
-                keep = {k: self._s[k] for k in ('devices', 'setup_done', 'power', 'remote', 'start_min', 'start_asked', 'updates', 'update_told') if k in self._s}  # these belong to this computer
+                keep = {k: self._s[k] for k in ('devices', 'setup_done', 'power', 'remote', 'start_min', 'start_asked', 'updates', 'update_told', 'my_voice') if k in self._s}  # these belong to this computer
                 self._lib._apply(data)
                 self._lib.settings.update(keep)
                 n = len(self._lib.pads)

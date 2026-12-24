@@ -339,6 +339,9 @@ function pgVoice() {
   return h('div', {}, top, h('h2', { style: { 'margin-top': '18px' } }, 'Mic sound'),
     h('.tones', {}, Object.entries(S.tones).map(([k, t]) => h('button.tone', { type: 'button', 'aria-pressed': String(S.tone === k), onclick: () => act(async () => { await api('set_tone', k); await refresh(); }) }, h('b', {}, icon(TONE_ICON[k]), t.label), h('span', {}, t.hint)))),
     m.iso_on > .5 ? h('.fine', {}, h('.ks', {}, pk('strip', 0, 'iso', 'How strict', 'pct')), h('p.dim', {}, 'Higher also shuts out quieter voices, like a TV or someone else in the room. Lower it if your own soft words go missing.'), sw('Keep whispers', m.whis > .5, v => setP('strip', 0, 'whis', v ? 1 : 0), { title: 'Hears when you whisper close to the mic, lets it through and makes it a little louder' })) : '',
+    h('.fine', {}, h('p', {}, h('b', {}, 'Remove speaker sound'), h('br'), h('span.dim', {}, 'Takes out what your speakers play, like videos, music and the people in your call. Nobody hears an echo of themselves.')), sw(m.aec > .5 ? 'On' : 'Off', m.aec > .5, v => act(async () => { await setP('strip', 0, 'aec', v ? 1 : 0); drawPage(false); }))),
+    h('.fine', {}, h('p', {}, h('b', {}, 'Only my voice'), h('br'), h('span.dim', {}, S.knows_me ? 'Also shuts out other people in your room, even when they are loud. Adds a little delay and uses more of your processor.' : 'Shuts out other people in your room too. OSP has to hear you talk once, for about ten seconds. What it learns stays on this computer.')),
+      S.knows_me ? h('.row', {}, btn('Learn again', learnMe), btn('Forget', () => act(async () => { await api('forget_me'); await refresh(); toast('OSP forgot your voice', 'ok'); })), sw(m.me > .5 ? 'On' : 'Off', m.me > .5, v => act(async () => { await setP('strip', 0, 'me', v ? 1 : 0); drawPage(false); }))) : btn('Teach OSP my voice', learnMe, 'go')),
     h('.row', {}, h('h2', {}, 'Voice changer'), h('.sp'), foldAll(groups)),
     h('.vox.quick', {}, [...new Set(['off', S.voice, ...Object.keys(S.voices).filter(k => S.voice_keys[k])])].map(voxTile), h('p.dim', {}, 'Right-click a voice to give it a hotkey. Press the key again to go back to your own voice.')),
     S.voice !== 'off' ? h('.fine', {}, h('.ks', {}, m.human > .5 ? [K('pitch', 'Pitch', 'st'), K('form', 'Small mouth', 'st'), K('breath', 'Airy', 'pct'), K('expr', 'Melody', 'pct'), K('rough', 'Rough', 'pct')] : [K('pitch', 'Pitch', 'st'), K('drive', 'Drive', 'pct'), K('chorus', 'Chorus', 'pct')], m.rev_on > .5 ? K('rev_mix', 'Reverb', 'pct') : ''),
@@ -368,6 +371,20 @@ function tuneUI(box, done) {
   box.append(title, h('.big', {}, bar), h('div', { style: { margin: '12px 0' } }, msg), start);
 }
 let meterBar = null;
+/* OSP listens until it has heard six seconds of real talking */
+function learnMe() {
+  const bar = h('i', { style: { transform: 'scaleX(0)' } }), say = h('p.dim', {}, 'Talk the way you normally do, for example about your day or a game you like. The bar only moves while you talk.'), row = h('.row', { style: { 'margin-top': '18px' } }, h('.sp'), btn('Cancel', () => closeModal()));
+  let done = false; const d = h('.dlg.wiz', { 'aria-label': 'Teach OSP my voice' }, h('h2', {}, 'Just talk'), say, h('.gauge.big', {}, bar), row);
+  act(async () => {
+    await api('learn_me'); modal(d, () => { if (!done) run('learn_cancel'); });
+    while (d.isConnected && !done) {
+      await wait(200); if (!d.isConnected) return;
+      let v; try { v = await api('learn_state'); } catch (e) { closeModal(); throw e; }
+      bar.style.transform = `scaleX(${Math.min(1, v)})`;
+      if (v >= 1) { done = true; await refresh(); say.textContent = 'OSP knows your voice now. Other people in your room are shut out. You can switch this off at any time.'; d.querySelector('h2').textContent = 'Done'; fill(row, h('.sp'), btn('Good', () => { closeModal(); drawPage(false); }, 'go')); }
+    }
+  });
+}
 function tuneFlow() { const b = h('div'); modal(h('.dlg.wiz', {}, h('h2', {}, 'Set up my voice'), b, h('.row', { style: { 'margin-top': '18px' } }, h('.sp'), btn('Done', closeModal))), () => { meterBar = null; refresh(); }); tuneUI(b); }
 
 function studio() {
@@ -379,7 +396,7 @@ function studio() {
   const m = [
     mod('Level', 'level', null, '', ks(K('trim', 'Input gain', 'db'), K('pan', 'Pan', 'pan'), ...(chan ? [K('duck', 'Duck', 'db', { fmt: v => v < .1 ? 'Off' : '-' + v.toFixed(0) + ' dB' })] : [])), chan ? h('p', {}, 'Duck lowers this while you talk.') : ''),
     mod('Low cut', 'low', 'hpf_on', '', ks(K('hpf', 'Below', 'hz', { log: true }))),
-    mod('Voice isolation', 'iso', 'iso_on', '', ks(K('iso', 'How strict', 'pct')), sw('Keep whispers', s.whis > .5, v => setP('strip', chan, 'whis', v ? 1 : 0)), h('p', {}, 'Keeps voices, removes everything else.')),
+    mod('Voice isolation', 'iso', 'iso_on', '', ks(K('iso', 'How strict', 'pct')), sw('Keep whispers', s.whis > .5, v => setP('strip', chan, 'whis', v ? 1 : 0)), chan === 0 && sw('Remove speaker sound', s.aec > .5, v => setP('strip', 0, 'aec', v ? 1 : 0)), chan === 0 && S.knows_me && sw('Only my voice', s.me > .5, v => setP('strip', 0, 'me', v ? 1 : 0)), h('p', {}, 'Keeps voices, removes everything else.')),
     mod('Noise removal', 'noise', 'nr_on', '', ks(K('nr', 'Amount', 'dbn')), h('p', {}, 'Simple hiss filter. Rests while Voice isolation is on.')),
     mod('Equalizer', 'eq', 'eq_on', '.wide', eqPanel()),
     mod('Gate', 'gate', 'gate_on', '', ks(K('gate_thr', 'Opens at', 'db'), K('gate_range', 'Lowers by', 'dbn'), K('gate_hold', 'Hold', 'ms'), K('gate_att', 'Attack', 'ms', { log: true }), K('gate_rel', 'Release', 'ms', { log: true })), gr('gate')),
@@ -457,9 +474,9 @@ const HUES = { 0: '#ef6a3c', 1: '#35a7c9', 2: '#d9a514', 3: '#8f6fe0', 4: '#3aa8
 let pinned = null;
 const unbend = k => { if (S.bends[k]) { delete S.bends[k]; run('bends', S.bends); } };
 const edge = e => { const p = $('#page'), r = p.getBoundingClientRect(); if (e.clientY > r.bottom - 44) p.scrollBy(0, 14); else if (e.clientY < r.top + 44) p.scrollBy(0, -14); }; /* long pages scroll along while you drag a plug */
-const drop = (i, b) => { const g = kept.get(`${i}${b}`); if (g && g.at && !calm()) falling.push({ i, at: g.at, t: performance.now() }); kept.delete(`${i}${b}`); };
+const drop = (i, b, held) => { const g = kept.get(`${i}${b}`); if (g && g.at && !calm()) falling.push({ i, b: held === 's' ? b : null, at: g.at, t: performance.now() }); kept.delete(`${i}${b}`); };
 const plugIn = (i, b) => { if (S.strips[i]['route' + OUTS[b][0]] > 0 || !noLoop(i, b)) return; unbend(`${i}${b}`); fresh = `${i}${b}`; setP('strip', i, 'route' + OUTS[b][0], 1); drawMixer(); drawPage(false); };
-const unplug = (i, b) => { drop(i, b); unbend(`${i}${b}`); setP('strip', i, 'route' + OUTS[b][0], 0); drawMixer(); drawPage(false); };
+const unplug = (i, b, held) => { drop(i, b, held); unbend(`${i}${b}`); setP('strip', i, 'route' + OUTS[b][0], 0); drawMixer(); drawPage(false); };
 /* A cable is a heavy rope of 14 pieces. Every piece is pulled to its place in the hanging curve and by its neighbours, so a tug travels along it. */
 const NODES = 14, ropes = new Set(), kept = new Map(); let falling = [], ropeRun = 0, ropeLast = 0;
 const paintRope = g => {
@@ -500,13 +517,14 @@ function pgCables() {
   const mark = () => { for (const [k, e] of Object.entries(jacks)) { e.classList.toggle('armed', k === armed); e.classList.toggle('want', !!armed && k[0] !== armed[0]); } };
   const join = (a, b) => { if (a[0] === b[0]) return false; const [s, o] = a[0] === 's' ? [a, b] : [b, a]; armed = null; plugIn(+s.slice(1), +o.slice(1)); mark(); return true; };
   const jack = (k, label) => {
-    const e = h('button.jack', { type: 'button', 'aria-label': label, title: 'Drag a cable from here, or click here and then the other end' }, h('i'));
+    const e = h('button.jack', { type: 'button', 'aria-label': label, title: k[0] === 's' ? 'Drag a new cable from the empty hole, or pull a plug out' : 'Pull a plug out, or drag a cable to here' }, h('i'));
     if (k[0] === 's') e.style.setProperty('--w', HUES[+k.slice(1)]);
     jacks[k] = e;
     let moved = false;
     e.addEventListener('click', () => { if (moved) { moved = false; return; } if (armed && armed !== k && join(armed, k)) return; armed = armed === k ? null : k; mark(); });
     e.addEventListener('pointerdown', ev => {
       if (ev.button) return;
+      const c = !(armed && armed[0] !== k[0]) && plugAt(k, ev); if (c) return pull(c, ev, k[0]); /* a plug that is in the socket comes out, an empty hole starts a new cable */
       moved = false; dragging++; e.setPointerCapture(ev.pointerId);
       const x = ev.clientX, y = ev.clientY; let g = null, over = null, sway = 0, last = y;
       const mv = ev => {
@@ -556,8 +574,13 @@ function pgCables() {
   const off = c => [c.bend[0] * wrap.clientWidth, c.bend[1]]; /* x is kept as a share of the width, so it survives another window size */
   const pe = (c, side) => { const p = end(side ? 'o' + c.b : 's' + c.i); return [p[0], p[1] + (side ? c.yo : c.ys)]; }; /* its own hole in the socket */
   const slots = () => { /* a socket grows with every cable, in the order in which they leave, so they cross less */
-    for (const [k, e] of Object.entries(jacks)) { const s = k[0] === 's', l = cables.filter(c => (s ? 's' + c.i : 'o' + c.b) === k), gap = Math.min(23, 62 / Math.max(1, l.length - 1)), far = c => { const r = jacks[s ? 'o' + c.b : 's' + c.i].getBoundingClientRect(); return r.top + r.height / 2; };
-      e.style.height = `${44 + gap * Math.max(0, l.length - 1)}px`; e.classList.toggle('full', l.length > 0); l.sort((a, b) => far(a) - far(b)).forEach((c, i) => { c[s ? 'ys' : 'yo'] = (i - (l.length - 1) / 2) * gap; }); }
+    for (const [k, e] of Object.entries(jacks)) { const s = k[0] === 's', l = cables.filter(c => (s ? 's' + c.i : 'o' + c.b) === k), room = s && l.length > 0 && l.length < to.length, n = l.length + (room ? 1 : 0), gap = Math.min(23, 74 / Math.max(1, n - 1)), far = c => { const r = jacks[s ? 'o' + c.b : 's' + c.i].getBoundingClientRect(); return r.top + r.height / 2; };
+      e.style.height = `${44 + gap * Math.max(0, n - 1)}px`; e.classList.toggle('full', l.length > 0); e.classList.toggle('room', room); e.spare = room ? (n - 1) / 2 * gap : null; if (room) e.style.setProperty('--spare', `${e.spare}px`); l.sort((a, b) => far(a) - far(b)).forEach((c, i) => { c[s ? 'ys' : 'yo'] = (i - (n - 1) / 2) * gap; }); }
+  };
+  const plugAt = (k, ev) => { /* the plug under the pointer in this socket */
+    const s = k[0] === 's', r = jacks[k].getBoundingClientRect(), y = ev.clientY - r.top - r.height / 2; let hit = null, best = jacks[k].spare == null ? 1e9 : Math.abs(y - jacks[k].spare);
+    for (const c of cables) if ((s ? 's' + c.i : 'o' + c.b) === k) { const d = Math.abs(y - c[s ? 'ys' : 'yo']); if (d < best) { best = d; hit = c; } }
+    return hit;
   };
   const keep = c => { if (c.bend[0] || c.bend[1]) S.bends[c.k] = c.bend; else delete S.bends[c.k]; run('bends', S.bends); tidy.hidden = !Object.keys(S.bends).length; };
   const show = sel => { /* bring some cables forward and fade the rest */
@@ -594,12 +617,12 @@ function pgCables() {
     }
     return hit;
   };
-  const pull = (c, ev) => {
+  const pull = (c, ev, side) => {
     if (ev.button) return;
     clearTimeout(timer); show([c]); dragging++; ev.preventDefault(); c.hit.setPointerCapture(ev.pointerId);
     const at = e => { const w = wrap.getBoundingClientRect(); return [clamp(e.clientX - w.left, 6, w.width - 6), clamp(e.clientY - w.top, 6, w.height - 6)]; }, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const p = pe(c, 0), q = pe(c, 1), from = at(ev), o0 = off(c), plug = far(from, q) < 64 ? 'o' : far(from, p) < 64 ? 's' : null;
-    let on = false, over = null, v = [0, 0], last = from, t = .5, best = 1e9;
+    const p = pe(c, 0), q = pe(c, 1), from = at(ev), o0 = off(c), zone = clamp(far(p, q) * .3, 64, 120), dq = far(from, q), dp = far(from, p), plug = side || (Math.min(dp, dq) > zone ? null : dq <= dp ? 'o' : 's'); /* near its end you hold the plug, further away the cable itself */
+    let on = false, over = null, free = false, v = [0, 0], last = from, t = .5, best = 1e9;
     for (let s = .15; s < .86; s += .02) { const d = far(mid(p, q, c.sag, s, o0), from); if (d < best) { best = d; t = s; } }
     const k = 3 * t * (1 - t); /* how far the cable moves at this spot when both handles move by 1 */
     const mv = e => {
@@ -609,14 +632,20 @@ function pgCables() {
       if (!plug) { c.bend = [(o0[0] + (m[0] - from[0]) / k) / wrap.clientWidth, o0[1] + (m[1] - from[1]) / k]; return place(c); }
       shape(c.g, plug === 'o' ? p : m, plug === 'o' ? m : q, 70, [0, 0], c.hit); c.tag.style.visibility = 'hidden';
       const u = under(e, plug === 'o' ? 's' : 'o'); if (u !== over) { over && over.classList.remove('over'); u && u.classList.add('over'); over = u; }
+      free = !u && far(m, plug === 'o' ? q : p) > 46; c.g.classList.toggle('free', free); /* it is out of its socket: letting go leaves it out */
+      tip.hidden = !free; if (free) tip.style.transform = `translate(${clamp(m[0], 70, wrap.clientWidth - 70)}px, ${m[1] + (m[1] > wrap.clientHeight - 60 ? -34 : 30)}px) translate(-50%, -50%)`;
     };
     const up = e => {
       c.hit.removeEventListener('pointermove', mv); c.hit.removeEventListener('pointerup', up); c.hit.removeEventListener('pointercancel', up);
       dragging--;
       if (!on) { pinned = pinned === c.k ? null : c.k; return show(pinned ? [c] : null); }
-      c.g.hold = null; wrap.classList.remove('pulling'); c.g.classList.remove('loose'); c.g.plugs.forEach(p => p.classList.remove('free')); c.tag.style.visibility = ''; over && over.classList.remove('over');
+      c.g.hold = null; tip.hidden = true; wrap.classList.remove('pulling'); c.g.classList.remove('loose', 'free'); c.g.plugs.forEach(p => p.classList.remove('free')); c.tag.style.visibility = ''; over && over.classList.remove('over');
       if (!plug) { if (Math.hypot(...off(c).slice(0, 2)) < 9) c.bend = [0, 0]; keep(c); place(c); return ripple(c, clamp(v[0] * 60, -900, 900), clamp(v[1] * 60, -900, 900), e); }
       const to = e.type === 'pointerup' && over && +over.dataset.end.slice(1), i = plug === 's' ? to : c.i, b = plug === 'o' ? to : c.b;
+      if (free && e.type === 'pointerup') {
+        const a = 'route' + OUTS[c.b][0], vol = S.strips[c.i][a], bend = S.bends[c.k]; unplug(c.i, c.b, plug);
+        return toast(`${nameOf(c.i)[0]} no longer goes to ${OUTS[c.b][1]}`, 'info', () => { if (bend) S.bends[c.k] = bend; fresh = c.k; setP('strip', c.i, a, vol); drawMixer(); drawPage(false); });
+      }
       if (to === false || to === null || (i === c.i && b === c.b)) return place(c);
       if (!noLoop(i, b)) return place(c);
       const a = 'route' + OUTS[c.b][0], z = 'route' + OUTS[b][0], vol = S.strips[c.i][a]; /* the volume moves along with the plug */
@@ -624,6 +653,7 @@ function pgCables() {
     };
     c.hit.addEventListener('pointermove', mv); c.hit.addEventListener('pointerup', up); c.hit.addEventListener('pointercancel', up);
   };
+  const tip = h('.pulltip', { hidden: true }, 'Let go to unplug');
   const tidy = btn('Tidy cables', () => { S.bends = {}; run('bends', {}); for (const c of cables) { c.bend = [0, 0]; place(c); } tidy.hidden = true; }); tidy.hidden = !Object.keys(S.bends).length;
   const label = (c, t, o) => { /* the label sits beside the cable, so the cable itself can be grabbed anywhere */
     const p = pe(c, 0), q = pe(c, 1), a = mid(p, q, c.sag, t - .03, o), b = mid(p, q, c.sag, t + .03, o), n = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -644,13 +674,13 @@ function pgCables() {
   };
   const place = c => { const p = pe(c, 0), q = pe(c, 1), o = off(c); shape(c.g, p, q, c.sag, o, c.hit); const [x, y] = label(c, c.t, [c.bend[0] * wrap.clientWidth, c.bend[1]]); c.tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`; };
   [...left, ...right].forEach(e => { e.addEventListener('pointerenter', () => show(cables.filter(c => e.dataset.end === 's' + c.i || e.dataset.end === 'o' + c.b))); e.addEventListener('pointerleave', () => show()); });
-  wrap.append(grab, svg, h('.ends', {}, left, use.length < 10 ? h('button.addsrc', { type: 'button', onclick: addSource }, h('b', {}, '+'), 'Add a program, music, mic or output') : ''), h('.ends', {}, right, to.length < 7 ? h('button.addsrc', { type: 'button', onclick: addOutput }, h('b', {}, '+'), 'Add speakers or a virtual cable') : ''), ...cables.map(c => c.tag));
+  wrap.append(grab, svg, h('.ends', {}, left, use.length < 10 ? h('button.addsrc', { type: 'button', onclick: addSource }, h('b', {}, '+'), 'Add a program, music, mic or output') : ''), h('.ends', {}, right, to.length < 7 ? h('button.addsrc', { type: 'button', onclick: addOutput }, h('b', {}, '+'), 'Add speakers or a virtual cable') : ''), ...cables.map(c => c.tag), tip);
   patch = {
     layout() {
       if (!wrap.isConnected) return;
       slots(); spread(); cables.forEach(place); mark();
       falling = falling.filter(f => performance.now() - f.t < 700); /* pulled out: it falls, still hanging from its source */
-      for (const f of falling) { if (!jacks['s' + f.i]) continue; const g = wire(f.i, 1), [x, y] = end('s' + f.i), age = performance.now() - f.t; g.classList.add('falls'); g.style.animationDelay = `${-age}ms`; g.at = f.at; g.v = f.v || (f.v = f.at.map(() => [0, 0])); g.fall = true; pose(g, f.at.map((_, k) => [x + 34 * Math.min(1, k / 2), y + k * 24])); setTimeout(() => g.remove(), Math.max(0, 700 - age)); }
+      for (const f of falling) { const o = f.b != null, j = o ? 'o' + f.b : 's' + f.i; if (!jacks[j]) continue; const g = wire(f.i, 1), [x, y] = end(j), age = performance.now() - f.t; g.classList.add('falls'); g.style.animationDelay = `${-age}ms`; g.at = f.at; g.v = f.v || (f.v = f.at.map(() => [0, 0])); g.fall = true; pose(g, f.at.map((_, n) => { const k = o ? f.at.length - 1 - n : n; return [x + (o ? -34 : 34) * Math.min(1, k / 2), y + k * 24]; })); setTimeout(() => g.remove(), Math.max(0, 700 - age)); }
       const c = cables.find(c => `${c.i}${c.b}` === fresh); fresh = null;
       if (c) { c.g.classList.add('fresh'); shake(c, [0, 80]); }
       show();
@@ -660,7 +690,7 @@ function pgCables() {
       for (const c of cables) { const on = m[c.i * 5 + 1] > -55; if (on !== c.on) c.g.classList.toggle('flow', (c.on = on) && !c.g.classList.contains('idle')); }
     },
   };
-  return h('div', {}, h('.row', {}, h('p', {}, 'Drag from a round socket to where that sound should go. Point at a cable to set its volume or unplug it.'), h('.sp')),
+  return h('div', {}, h('.row', {}, h('p', {}, 'Drag from an empty hole to where that sound should go. Pull a plug out and let go to unplug it. Point at a cable to set its volume.'), h('.sp')),
     h('.row', { style: { margin: '10px 0 12px' } }, btn('Add a source', addSource, 'go'), btn('Add an output', addOutput, 'go'), btn('Make a cable', () => makeCable(1)), btn('Merge everything into Stream', () => act(async () => { await api('merge', 'B'); await refresh(); toast(S.chat.length ? 'Everything except your call now goes to Stream as one' : 'All sources now go to Stream as one', 'ok'); })), btn('Reset cables', () => act(async () => { const old = use.flatMap(i => OUTS.map(([a]) => [i, 'route' + a, S.strips[i]['route' + a]])); await api('default_cables'); await refresh(); toast('Cables reset', 'info', () => act(async () => { for (const [i, n, v] of old) await api('set', 'strip', i, n, v); await refresh(); })); })), tidy),
     hearNote(), S.warnings.map(w => h('.note.warn', {}, w)), wrap);
 }

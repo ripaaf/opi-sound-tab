@@ -18,6 +18,7 @@ IN_STRIP = (0, 1, 3, 4, 5, 6, 7, 8, 9)  # which strip each input feeds
 PROBE = len(IN_STRIP)       # spare input for measuring a cable
 BUSES = ('A', 'B', 'C', 'D', 'E', 'F', 'R')  # six outputs and the recording
 NOUT = 6                    # the recording has no device
+VIRTUAL = ('CABLE', 'Voicemeeter', 'VBMatrix', 'Steam Streaming', 'Virtual')  # nobody hears these in the room
 TAP_REC = 15                # recorder source: what is plugged into the recording
 SCOPES = {'strip': 0, 'bus': 1, 'global': 2}
 FP = C.POINTER(C.c_float)
@@ -51,6 +52,7 @@ def load_dll():
         'osp_open': (i, [i, i, i, i, C.c_double, C.c_double, C.c_void_p]), 'osp_close': (i, [i, i]), 'osp_feed': (i, [i, i]), 'osp_open_app': (i, [i, C.c_ulong, i]), 'osp_format': (i, [i, C.c_wchar_p, i, i, C.POINTER(i)]), 'osp_rename': (i, [i, C.c_wchar_p, C.c_wchar_p, C.c_wchar_p, i]), 'osp_default': (i, [i, C.c_wchar_p, i]), 'osp_frame': (i, [C.c_void_p]), 'osp_window': (i, [C.c_void_p, i]), 'osp_users': (i, [i, C.c_wchar_p, C.POINTER(C.c_ulong), i]), 'osp_volume': (i, [i, C.c_wchar_p, C.POINTER(i)]), 'osp_guard': (i, [C.c_wchar_p]), 'osp_kept_out': (i, []), 'osp_sessions': (i, [C.POINTER(C.c_ulong), i]),
         'osp_dev_stat': (None, [i, i, C.POINTER(C.c_double)]),
         'osp_test': (i, [FP] * 5 + [i]),
+        'osp_hear': (i, [i, C.c_wchar_p]), 'osp_me': (None, [FP]), 'osp_listen': (None, [i]), 'osp_heard': (i, []), 'osp_learned': (i, [FP]), 'osp_learn': (i, [FP, i, FP]), 'osp_clean_stat': (None, [FP]), 'osp_clean_test': (i, [FP, FP, FP, i, f, f, f, f, f]),
         'osp_meters': (i, [FP]), 'osp_spectrum': (None, [i, FP, i]),
     }
     for name, (res, args) in sigs.items():
@@ -87,6 +89,8 @@ class Engine:
         self._jobs = queue.Queue()
         self._since = None  # when the device thread began what it is doing now
         self._default = {}  # what Windows uses by default
+        self.echo = False   # take the speakers out of the microphone
+        self._near = [None, None]  # the speakers that are listened to for that
         self._tried = {}    # device -> when it was last tried again
         self.changed = None  # called with (key, old state, new state) when a device comes or goes by itself
         self.dll.osp_init(None, 0)
@@ -141,6 +145,7 @@ class Engine:
                 else:
                     self._revive()
                     self._follow_apps()
+                self._listen_to_speakers()
             except Exception as e:
                 print('[devices]', e)
             self._since = None
@@ -297,6 +302,29 @@ class Engine:
             else:
                 st['state'], self.pids[idx] = 'on', pid
         self.status['in', idx] = st
+
+    def _listen_to_speakers(self):
+        """To take their sound out of the mic, the engine has to know what they play: your own output, and what Windows uses for everything else."""
+        want = []
+        if self.echo and self.status.get(('in', 0), {}).get('state') == 'on':
+            a, d = self.status.get(('out', 0), {}), self._default.get('out') or ''
+            want = [n for n in dict.fromkeys((a.get('name', '') if a.get('state') == 'on' else '', d)) if n and not any(v in n for v in VIRTUAL)][:2]
+        want += [None] * (2 - len(want))
+        if want[::-1] == self._near:
+            want = want[::-1]  # the same two, no need to open them again
+        for k in (0, 1):
+            dead = want[k] and not self.stat('in', PROBE + 1 + k)['open']
+            if want[k] != self._near[k] or dead and self._due(('near', k), 6):
+                r = self.dll.osp_hear(k, want[k])
+                self._near[k] = want[k]
+                if r:
+                    print('[devices] cannot listen to', want[k], hex(r & 0xffffffff))
+
+    def clean(self):
+        """How the microphone's cleaner is doing."""
+        b = (C.c_float * 8)()
+        self.dll.osp_clean_stat(b)
+        return dict(zip(('mode', 'ms', 'late', 'delay', 'gone', 'talk', 'me', 'far'), (round(v, 2) for v in b)), speakers=[n for n in self._near if n])
 
     def _follow_apps(self):
         """Programs come and go. Connect when one starts, and again after it was restarted."""
