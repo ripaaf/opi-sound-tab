@@ -8,18 +8,20 @@
 #define WHH 32  /* history, frames of 10 ms */
 typedef struct {
     float amt, lvl;         /* in: 1 = keep whispers, 0 = off; quietest level (dB) that counts */
-    int open, whispering;   /* out: this moment is a whisper; you are whispering and not talking */
+    int known;              /* in: this certainly is whispering, so quieter and less typical moments belong to it too */
+    int open, whispering, like;   /* out: this moment is a whisper; you are whispering and not talking */
     int t, run, bad, since, aloud; /* frames: since the start, this sound lasts, click ignored for, since the last sure whisper, since something was said aloud */
     float fl[WHN], sm[WHN], g[WHN], k;
     float peak, ton, pk, low, live;
     float P1[108], P2[108], hist[WHH][WHW], lev[WHH];
+    float swell, e1, e2, s1; int jump; /* a mouth swells up and down softly, a knock starts at once and only dies away */
     float trust, tail[480]; /* tail: the 10 ms before */
     float dbg[10];
 } Whisper;
 
 #ifdef WHISPER_CODE
 #define WHDB -84.3f /* so that full scale is 0 dB */
-static void whisper_silence(Whisper *w) { w->open = w->run = 0; if (++w->since > 120) w->trust = w->whispering = 0; }
+static void whisper_silence(Whisper *w) { w->open = w->run = w->like = 0; if (++w->since > 120) w->trust = w->whispering = 0; }
 static const int WHE[WHW + 1] = {10, 20, 32, 50, 80, 120, 180}; /* 50 Hz each */
 
 /* X: newest spectrum (481 bins of 50 Hz), Ex: its bands, Ed: bands of the frame before (the one that is being cleaned), x: newest 10 ms */
@@ -65,6 +67,13 @@ static void whisper_gains(Whisper *w, const kiss_fft_cpx *X, const float *Ex, co
     if (at < 14) { float m = 0; int n = 0; for (int j = at + 2; j < 20 && n < 10; j++, n++) m += b[j]; imp = b[at] / (m / n); }
     memcpy(w->tail, x, sizeof w->tail);
 
+    float s0 = (e + w->e1 + w->e2) / 3, rise = s0 - w->s1;
+    int sudden = e > w->e2 + 8 && e > -66;
+    w->swell = w->swell * 0.985f - (sudden && !w->jump);
+    w->jump = sudden ? 4 : w->jump > 0 ? w->jump - 1 : 0;
+    if (!w->jump && rise > 0.35f && e > -66) w->swell += fminf(rise, 3);
+    w->e2 = w->e1; w->e1 = e; w->s1 = s0;
+
     /* how long this sound lasts, and what it was like so far */
     w->peak = e > w->peak - 1 ? e : w->peak - 1;
     int loud = snr > 7 && e > w->lvl && e > w->peak - 12;
@@ -101,8 +110,8 @@ static void whisper_gains(Whisper *w, const kiss_fft_cpx *X, const float *Ex, co
     if (sure) { w->trust = fminf(1, w->trust + 0.1f); w->since = 0; }
     else if (++w->since > 120) w->trust = 0; /* whispering is over after 1.2 s */
     if (w->run > 60 && w->live < 2.2f) for (int i = 0; i < WHN; i++) w->fl[i] += 0.1f * (w->sm[i] - w->fl[i]); /* steady: that is the room */
-    int go = w->amt > 0.5f && (sure || (w->trust > 0.55f && like && (w->since < 25 || w->run > 2)) || (w->open && loud && !w->bad && w->since < 12));
-    w->open = go;
+    int go = w->amt > 0.5f && (sure || (w->trust > 0.55f && like && (w->since < 25 || w->run > 2)) || (w->open && loud && !w->bad && w->since < 12) || (w->known && loud && !w->bad && w->pk < 0.3f && w->aloud >= 25));
+    w->open = go; w->like = like;
     w->whispering = w->amt > 0.5f && w->trust > 0.55f;
     w->k += (go ? 0.7f : 0.25f) * ((go ? 1.f : 0.f) - w->k);
     w->t++;

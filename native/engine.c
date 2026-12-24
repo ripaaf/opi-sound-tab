@@ -1719,6 +1719,7 @@ API void osp_clean_stat(float *o) { memset(o, 0, sizeof(float) * 8); if (CL) cle
 API int osp_clean_test(const float *mic, const float *ref, float *out, int n, float aec, float iso, float strict, float whis, float me, float room) {
     CleanSet s = {aec, iso, strict, whis, me, room}; float x[BLK * 2];
     if (run || !CL) return -1;
+    _mm_setcsr(_mm_getcsr() | 0x8040);
     for (int i = 0; i + BLK <= n; i += BLK) {
         for (int k = 0; k < BLK; k++) x[k * 2] = x[k * 2 + 1] = mic[i + k];
         clean_block(CL, x, ref + i, BLK, &s, 1);

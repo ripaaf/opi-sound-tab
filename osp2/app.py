@@ -15,8 +15,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import __version__, apps, server, startup, update
-from .engine import VIRTUAL, BUSES, IN_STRIP, NOUT, PROBE, SR, STRIPS, TAP_REC, FP, Engine
+from . import __version__, apps, cable, server, startup, update
+from .engine import VIRTUAL, base_dir, BUSES, IN_STRIP, NOUT, PROBE, SR, STRIPS, TAP_REC, FP, Engine
 from .hotkeys import Hotkeys, normalize
 from .library import AUDIO_EXT, LONG, MEMORY_BUDGET, NBANKS, NPADS, TAKE_FMT, Library, clean_pad, num, pretty_name
 from .presets import OLD_NATURAL, TONES, VOICES
@@ -49,6 +49,7 @@ class App:
         self._lib.trouble = lambda text: self._say(text, 'error')
         self._hub = hub
         self._status = {}
+        self._cable_lock, self._ask_cable = threading.Lock(), False  # the installer promised a cable: the page asks for it
         self._hwnd = 0          # the window, when OSP draws its own title bar
         self._framed = False
         self._s = s = self._lib.settings
@@ -73,12 +74,11 @@ class App:
             s['globals'] = {'tap0': TAP_REC}
         if s.get('tone') == 'natural' and 'room' not in (s['strips'].get('mic') or {}):  # until 3.2.0 it used the simple noise removal
             s['strips'].setdefault('mic', {}).update({k: TONES['natural']['p'][k] for k in ('iso_on', 'iso', 'room', 'nr_on', 'gate_on')})
-        if s.get('tone') == 'raw':  # exactly what the mic hears
-            s['strips'].setdefault('mic', {}).setdefault('aec', 0)
         for n in STRIPS:
             s['strips'][n] = {**START[n], **self._sane('strip', s['strips'].get(n))}
             s['strips'][n].pop('solo', None)
         self._isolate()
+        self._no_echo()
         s['buses'] = {b: self._sane('bus', (s.get('buses') or {}).get(b)) for b in BUSES}
         s['globals'] = self._sane('global', s.get('globals'))
         s.setdefault('devices', {})
@@ -116,6 +116,10 @@ class App:
     def _sane(self, scope, params):
         info = self._e.info[scope]
         return {k: num(v, info[k]['min'], info[k]['max'], info[k]['def']) for k, v in dict(params or {}).items() if k in info}
+
+    def _no_echo(self):
+        """The sound of the speakers is always taken out of the mic. Only Raw keeps exactly what the mic hears."""
+        self._s['strips']['mic']['aec'] = int(self._s.get('tone') != 'raw')
 
     def _isolate(self):
         s = self._s
@@ -217,7 +221,7 @@ class App:
             'keys': s['keys'], 'voice_keys': s['voice_keys'], 'scenes': {k: v['name'] for k, v in dict(s['scenes']).items()},
             **{k: s[k] for k in PAGE_PREFS},
             'remote': {'on': bool(self._hub and self._hub.remote), 'live': sum(map(self._hub.online, list(s['remote']['devices']))) if self._hub else 0},
-            'knows_me': bool(s.get('my_voice')), 'startup': startup.look(), 'update': self._up.new['version'] if self._up.new else '', 'first_run': self._lib.first_run, 'migrated': s.get('migrated', 0), 'notice': self._lib.notice,
+            'cable': 'on' if self._vb_cable() else 'restart' if s.get('cable_wait') else '', 'ask_cable': self._ask_cable, 'knows_me': bool(s.get('my_voice')), 'startup': startup.look(), 'update': self._up.new['version'] if self._up.new else '', 'first_run': self._lib.first_run, 'migrated': s.get('migrated', 0), 'notice': self._lib.notice,
             'takes': self._lib.list_takes(self._rec and self._rec['path']), 'folder': str(self._lib.root),
         }
 
@@ -415,6 +419,7 @@ class App:
         self._s.update({k: sc[k] for k in ('strips', 'buses', 'tone', 'voice')})
         self._s['buses'] = {b: sc['buses'].get(b) or {} for b in BUSES}
         self._no_loops()
+        self._no_echo()
         self._push_all()
         self._changed()
 
@@ -668,43 +673,105 @@ class App:
                 'clicks': clicks, 'ms': round(start / SR * 1000)}
 
     def cable_list(self):
-        """Installed virtual cables that can become a named cable, free ones first, and the ones already made."""
-        e, dev = self._e, self._s['devices']
+        """Installed virtual cables, the ones OSP uses first. "was" is the old name of a renamed one."""
+        e = self._e
         ins = {d['name'] for d in e.devices['in'] if d['api'] == 'WASAPI'}
-        made, mine = self._s.get('cables', []), {w['name'] for w in dev.values() if isinstance(w, dict)}
+        made, mine = {c['near']: c for c in self._s.get('cables', [])}, {w['name'] for w in self._s['devices'].values() if isinstance(w, dict)}
         out = []
         for d in e.devices['out']:
-            far = self._cable_pair(d['name'])
-            if d['api'] == 'WASAPI' and far in ins and not any(c['near'] == d['name'] for c in made):
-                used = 'by OSP' if {d['name'], far} & mine else 'by another program' if e.busy('out', d['name']) or e.busy('in', far) else ''
-                out.append({'name': d['name'], 'used': used})
-        return {'free': sorted(out, key=lambda c: (c['used'], c['name'].startswith('CABLE Input'), c['name'])), 'made': [{'name': c['name'], 'was': c['near_was'] + c['near'][c['near'].rfind(' ('):]} for c in made]}
+            near, far = d['name'], self._cable_pair(d['name'])
+            if d['api'] == 'WASAPI' and (far in ins or near in made):
+                c = made.get(near)
+                far = c['far'] if c else far
+                used = 'by OSP' if {near, far} & mine else 'by another program' if e.busy('out', near) or e.busy('in', far) else ''
+                short = c['name'] if c else near[:near.rfind(' (')].replace(' Input', '')
+                out.append({'id': near, 'name': short, 'far': far, 'used': used, 'was': c['near_was'].replace(' Input', '') if c else ''})
+        return sorted(out, key=lambda c: (('by OSP', 'by another program', '').index(c['used']), c['name']))
 
-    def make_cable(self, name, bus, near):
-        """Turn an installed cable into a named one: new name in Windows, best format, plugged into an output."""
-        name, bus = ' '.join(re.sub(r'[()\\/{}\x00-\x1f]', ' ', str(name)).split())[:24], int(bus)
+    def rename_cable(self, near, name):
+        """Give an installed cable another name in Windows. Everything else stays: where it is plugged in, and its format."""
+        name = ' '.join(re.sub(r'[()\\/{}\x00-\x1f]', ' ', str(name)).split())[:24]
         if not name:
             raise AppError('Give the cable a name.')
-        if not 0 <= bus < NOUT:
-            raise AppError('Unknown output.')
-        if not self._s['power']:
-            raise AppError('Switch OSP on first.')
-        e, far = self._e, self._cable_pair(near)
-        if near not in [c['name'] for c in self.cable_list()['free']]:
+        e, had = self._e, next((c for c in self._s.get('cables', []) if c['near'] == near), None)
+        if near not in [c['id'] for c in self.cable_list()]:
             raise AppError('This cable is no longer there. Try again.')
-        if any(d['name'].lower().startswith((f'{name} input ('.lower(), f'{name} output ('.lower())) for k in ('in', 'out') for d in e.devices[k]):
+        far = had['far'] if had else self._cable_pair(near)
+        new = {'near': f'{name} Input{near[near.rfind(" ("):]}', 'far': f'{name} Output{far[far.rfind(" ("):]}'}
+        if new['near'] == near:
+            return new
+        if any(d['name'].lower().startswith((f'{name} input ('.lower(), f'{name} output ('.lower())) and d['name'] not in (near, far) for k in ('in', 'out') for d in e.devices[k]):
             raise AppError(f'There already is a cable called {name}.')
-        tail = lambda n: n[n.rfind(' ('):]
-        rec = {'name': name, 'near': f'{name} Input{tail(near)}', 'far': f'{name} Output{tail(far)}', 'near_was': e.rename('out', near), 'far_was': e.rename('in', far),
-               'formats': [e.format('out', near)[:2], e.format('in', far)[:2]]}
-        self._swap_names([('out', near, f'{name} Input', rec['near'], rec['near_was']), ('in', far, f'{name} Output', rec['far'], rec['far_was'])])
-        self._s.setdefault('cables', []).append(rec)
-        self.set_device('out', bus, {'name': rec['near'], 'api': 'WASAPI'})
+        now = {'near': e.rename('out', near), 'far': e.rename('in', far)}
+        self._swap_names([('out', near, f'{name} Input', new['near'], now['near']), ('in', far, f'{name} Output', new['far'], now['far'])])
+        if had:
+            had.update(name=name, **new)
+        else:
+            self._s.setdefault('cables', []).append({'name': name, **new, 'near_was': now['near'], 'far_was': now['far'], 'formats': []})
         self._changed()
+        return new
+
+    def _vb_cable(self):
+        """Both ends of VB-CABLE, whatever they are called now."""
+        e = self._e
+        find = lambda kind: next((d['name'] for d in e.devices[kind] if d['api'] == 'WASAPI' and d['name'].endswith(cable.TAIL)), '')
+        near, far = find('out'), find('in')
+        return (near, far) if near and far else None
+
+    def add_cable(self):
+        """Opens the setup of the cable that comes with OSP. Afterwards the cable gets its name and is plugged into Stream."""
+        if self._vb_cable():
+            raise AppError('VB-CABLE is already installed. Windows can only have one of it.')
+        if not self._cable_lock.acquire(blocking=False):
+            raise AppError('The setup of the cable is already open.')
         try:
-            return self.tune_cable(bus)['test']
+            before = (self._e.default_device('out') or {}).get('name')
+            if not cable.run_setup(cable.unpack(base_dir() / 'bin' / 'vb-cable' / cable.PACK, self._lib.root / 'vb-cable'), self._hwnd):
+                return {'state': 'refused'}
+            for _ in range(12):
+                self.rescan()
+                if self._vb_cable():
+                    break
+                time.sleep(1)
+            else:  # closed without installing, or Windows wants to restart first. Then OSP goes on after that
+                installed = cable.present()
+                self._s['cable_wait'] = installed
+                self._changed()
+                return {'state': 'restart' if installed else 'closed'}
+            got = self._finish_cable()
+            now = (self._e.default_device('out') or {}).get('name') or ''
+            return {'state': 'ready', **got, 'took_over': now.endswith(cable.TAIL) and now != before}  # Windows likes to play everything into a new device
         finally:
-            self._changed()
+            self._cable_lock.release()
+
+    def _finish_cable(self):
+        near, far = self._vb_cable()
+        self._s['cable_wait'] = False
+        if near.startswith('CABLE Input '):  # a name that somebody chose stays
+            try:
+                got = self.rename_cable(near, cable.NAME)
+                near, far = got['near'], got['far']
+            except AppError as e:
+                print('[cable]', e)  # it works with its old name just as well
+        plugged = not self._s['devices'].get('out1')
+        if plugged:
+            self.set_device('out', 1, {'name': near, 'api': 'WASAPI'})
+        self._changed()
+        return {'far': far, 'plugged': plugged}
+
+    def _resume_cable(self):
+        """After the restart. Windows may need a while until it shows the cable."""
+        for _ in range(12):
+            if self._vb_cable():
+                break
+            time.sleep(5)
+            self.rescan()
+        if self._s.get('cable_wait') and self._vb_cable():
+            got = self._finish_cable()
+            self._say(f'Your virtual cable is ready. In Discord, OBS or a game, choose "{got["far"].split(" (")[0]}" as the microphone.', 'ok')
+
+    def open_sound_settings(self):
+        os.startfile('ms-settings:sound')
 
     def bends(self, value):
         """How the cables on the page were pulled: "strip bus" -> [x, y]. Only looks, no sound."""
@@ -712,7 +779,7 @@ class App:
         self._lib.save()
 
     def undo_cable(self, name):
-        """Give an installed cable its old name and format back."""
+        """Give a renamed cable its old name back. Up to 3.2.1 OSP also changed its format: then that one too."""
         c = next((c for c in self._s.get('cables', []) if c['name'] == name), None)
         if not c:
             raise AppError('Unknown cable.')
@@ -723,7 +790,9 @@ class App:
             self._swap_names([('out', c['near'], c['near_was'], near, c['name'] + ' Input'), ('in', c['far'], c['far_was'], far, c['name'] + ' Output')])
             bus = next((i for i in range(NOUT) if (self._e.status.get(('out', i)) or {}).get('name') == near), None)
             try:
-                if bus is not None:
+                if not c['formats']:
+                    pass
+                elif bus is not None:
                     self.tune_cable(bus, c['formats'])
                 else:
                     for kind, n, was in (('out', near, c['formats'][0]), ('in', far, c['formats'][1])):
@@ -1591,7 +1660,7 @@ class App:
     # ---------------------------------------------------------------- preferences and backup
     _RULES = {
         'start_min': lambda v: v in (True, False), 'updates': lambda v: v in (True, False),
-        'theme': lambda v: v in ('md', 'yoru', 'liminal', 'candy', 'ocean', 'carnival'), 'motion': lambda v: v in ('full', 'calm'), 'bank': lambda v: v in range(NBANKS), 'setup_done': lambda v: v in (True, False),
+        'theme': lambda v: v in ('md', 'liminal', 'candy', 'carnival', 'yoru', 'ocean', 'horizon', 'velvet'), 'motion': lambda v: v in ('full', 'calm'), 'bank': lambda v: v in range(NBANKS), 'setup_done': lambda v: v in (True, False),
         'again': lambda v: v in ('restart', 'overlap', 'toggle'), 'again_max': lambda v: v in (2, 4, 8, 16), 'vox_open': lambda v: isinstance(v, list) and len(v) < 20 and all(isinstance(x, str) and len(x) < 40 for x in v), 'one': lambda v: v in (True, False),
         'rec_on': lambda v: v in (True, False), 'rec_keep': lambda v: v in (True, False), 'replay_sec': lambda v: isinstance(v, int) and 5 <= v <= 300,
         'rec_pre': lambda v: v in (0, 5, 10, 30, 60), 'rec_fmt': lambda v: str(v) in TAKE_FMT, 'rec_max': lambda v: v in (0, 5, 15, 30, 60, 120),
@@ -1637,6 +1706,8 @@ class App:
             self._s['update_told'] = v
             self._lib.save()
         self._autostart()
+        if self._s.get('cable_wait'):
+            threading.Thread(target=self._resume_cable, daemon=True).start()
         update.tidy()
         self._up.watch(lambda: self._s['updates'], lambda: self._s.get('update_told'), tell)
 

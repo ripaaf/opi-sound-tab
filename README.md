@@ -15,11 +15,11 @@ Saat pertama dibuka, OSP mengatur headphone, mic, dan kabel virtual langkah demi
 
 ## Supaya orang lain bisa dengar
 
-1. Pasang [VB-Cable](https://vb-audio.com/Cable/) (gratis).
-2. Di OSP: **Cables > Make a cable**, beri nama (misalnya `OSP Stream`), lalu **Make it**.
-3. Di Discord, OBS, atau game: pilih `OSP Stream Output` sebagai microphone.
+1. Di OSP: **Cables > Add a virtual cable > Open setup**. Izinkan di pertanyaan Windows, pilih **Install Driver** di jendela VB-Audio, lalu tutup jendelanya. Installer OSP juga menawarkan ini.
+2. OSP menamai kabelnya `OSP Virtual Cable` dan mencolokkannya ke **B Stream**. Kalau Windows minta restart, OSP melanjutkannya sendiri setelah itu.
+3. Di Discord, OBS, atau game: pilih `OSP Virtual Cable Output` sebagai microphone.
 
-Tidak mau mengganti nama kabel? Pilih `CABLE Input` di **B Stream**, lalu `CABLE Output` di Discord.
+Kabelnya adalah [VB-CABLE](https://www.vb-cable.com) buatan VB-Audio, disertakan utuh tanpa diubah. VB-CABLE itu donationware: gratis dipakai, dan kalau kamu suka, dukung pembuatnya di situsnya. Sudah punya VB-CABLE? Pilih `CABLE Input` di **B Stream**, lalu `CABLE Output` di Discord.
 
 ## Cables: atur jalur suara
 
@@ -34,12 +34,13 @@ Tidak mau mengganti nama kabel? Pilih `CABLE Input` di **B Stream**, lalu `CABLE
 - **Add an output**: tambah tempat keluar suara di kanan (speaker lain atau kabel virtual), sampai 6 output.
 - **Use as source**: hasil campuran satu output muncul lagi di kiri, jadi bisa diteruskan ke output lain. Tidak perlu kabel virtual. OSP menolak kabel yang membuat suara berputar dan melengking.
 - **Recording**: soket di kanan yang tidak terdengar siapa pun, hanya direkam. Apa yang dicolok ke sini masuk ke rekaman.
-- **Make a cable**: memberi nama pada kabel yang sudah terpasang, menyambungkannya, lalu mengukur format Windows mana yang paling bersih dan memakainya (sampai 20 detik). **Undo** mengembalikan nama dan format lama. Lakukan Undo dulu sebelum uninstall OSP, karena nama itu tersimpan di Windows.
+- **Rename a cable**: mengganti nama kabel virtual yang sudah terpasang, supaya gampang dikenali di Discord. Hanya namanya yang berubah. **Back to ...** mengembalikan nama lama.
+- **Add a virtual cable**: memasang kabel bawaan OSP. Windows hanya bisa punya satu VB-CABLE, kabel tambahan ada di situs VB-Audio. Untuk mencopotnya, jalankan `VBCABLE_Setup_x64.exe` sebagai administrator di `~/.osp2/vb-cable`, lalu pilih **Remove Driver**.
 - **Test cable**: mengirim nada pelan dan mengukur volume, noise, klik, dan delay. Orang yang sedang mendengar kabel itu juga mendengar nadanya sekitar 2 detik.
 
 Jangan kirim Discord atau semua suara PC ke Stream saat sedang call: lawan bicara akan mendengar suaranya sendiri. OSP memberi peringatan.
 
-OSP tidak memasang driver sendiri. Windows hanya menerima driver audio yang ditandatangani Microsoft, jadi kabelnya memakai driver VB-Audio.
+OSP tidak membuat driver sendiri. Windows hanya menerima driver audio yang ditandatangani Microsoft, jadi kabelnya memakai driver VB-Audio, yang [boleh disertakan](https://vb-audio.com/Services/licensing.htm) dengan program lain.
 
 ## Cara pakai
 
@@ -47,10 +48,10 @@ OSP tidak memasang driver sendiri. Windows hanya menerima driver audio yang dita
 - **Recordings**: rekam apa saja yang dicolok ke **Recording** di Cables, apa yang didengar orang lain, yang kamu dengar, mic saja, atau pads saja.
   Merekam suara orang lain di Discord: **Cables > Add a source > Discord**, lalu **Record**. Kamu tetap mendengar Discord seperti biasa, tanpa suara dobel. Beri tahu mereka kalau kamu merekam.
   **Start early** ikut menyimpan 5 sampai 60 detik sebelum tombol Record ditekan. Bisa jeda, berhenti sendiri setelah waktu tertentu, dan simpan sebagai WAV, FLAC, atau MP3. **Remember the last seconds** mengingat 5 detik sampai 5 menit terakhir untuk disimpan belakangan. Keduanya bisa dimatikan, dan kalau mati OSP tidak menyimpan suara apa pun di memori. Klik gelombang suara untuk mulai dari situ, atau potong bagian yang bagus.
-- **Look** (di Setup): MiniDisc, Midnight, Liminal, Y2K Candy, Deep Ocean (gelap), dan Carnival (terang). Bagian atas jendela ikut warnanya. Tombol setengah lingkaran di sana mengganti look. **Full animation** bisa dimatikan untuk PC yang lambat.
+- **Look** (di Setup): MiniDisc, Midnight, Liminal, Y2K Candy, Deep Ocean, Event Horizon, Velvet Noir (gelap), dan Carnival (terang). Bagian atas jendela ikut warnanya. Tombol setengah lingkaran di sana mengganti look. **Full animation** bisa dimatikan untuk PC yang lambat.
 - **Voice > Simple**: pilih suara mic dan voice changer. **Set up my voice for me** mengukur ruangan dan suaramu, lalu mengatur level dan peredam suara.
-  - **Voice isolation** (standar): hanya suara manusia yang lewat. Keyboard, mouse, kipas, dengung, dan musik dibuang oleh AI (DPDFNet) yang jalan di PC kamu tanpa internet. **How strict** lebih tinggi juga menutup suara orang lain yang lebih pelan. **Keep whispers** mengenali bisikan dekat mic, membiarkannya lewat, dan mengeraskannya sedikit.
-  - **Remove speaker sound** (nyala dari awal): membuang apa yang keluar dari speaker kamu, misalnya video, musik, dan suara lawan bicara, supaya tidak masuk lagi ke mic dan orang lain tidak mendengar gemanya sendiri. OSP mendengarkan speaker yang dipilih di **A Headphones** dan speaker bawaan Windows.
+  - **Voice isolation** (standar): hanya suara manusia yang lewat. Keyboard, mouse, kipas, dengung, dan musik dibuang oleh AI (DPDFNet) yang jalan di PC kamu tanpa internet. **How strict** lebih tinggi juga menutup suara orang lain yang lebih pelan. **Keep whispers** mengenali bisikan dekat mic, membiarkannya lewat, dan mengeraskannya sedikit, juga saat **Only my voice** nyala.
+  - **Suara speaker** selalu dibuang, kecuali di **Raw**: membuang apa yang keluar dari speaker kamu, misalnya video, musik, dan suara lawan bicara, supaya tidak masuk lagi ke mic dan orang lain tidak mendengar gemanya sendiri. OSP mendengarkan speaker yang dipilih di **A Headphones** dan speaker bawaan Windows.
   - **Only my voice**: juga menutup suara orang lain di ruanganmu. Klik **Teach OSP my voice** dan bicara sekitar sepuluh detik. Yang dipelajari hanya disimpan di PC kamu, tidak ikut ke file backup, dan bisa dihapus dengan **Forget**.
   - Di PC yang terlalu sibuk, OSP pindah sendiri ke AI yang lebih ringan (RNNoise) supaya suaranya tidak putus. Voice isolation menunda mic sekitar 70 ms, **Only my voice** sekitar 80 ms.
   - **Voice changer**: 59 suara dalam 5 kelompok yang bisa dilipat. Klik kanan sebuah suara untuk memberinya hotkey. Tekan hotkey itu lagi untuk kembali ke suaramu. Suara di **People** mengatur nada dan ukuran mulut terpisah, dan menyesuaikan diri dengan tinggi suaramu. Setelah memilih suara, putar **Pitch**, **Small mouth**, **Airy**, **Melody**, dan **Rough** sampai pas.

@@ -11,13 +11,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from osp2.engine import SR, Engine
+from spare import spare_cable
 
 sec = float(sys.argv[1]) if len(sys.argv) > 1 else 12
 e = Engine()
 names = lambda k: [d['name'] for d in e.devices[k] if d['api'] == 'WASAPI']
 print('defaults:', {k: v and v['name'] for k, v in e.defaults.items()})
 W = lambda n: {'name': n, 'api': 'WASAPI'}
-cab_in = next((n for n in names('out') if n.startswith('CABLE-D Input')), None) or next(n for n in names('out') if n.startswith('CABLE Input'))
+cab_in = spare_cable(e)
 cab_out = cab_in.replace(' Input ', ' Output ')
 t0 = time.time()
 print('mic     ', e.select('in', 0, 'default'))

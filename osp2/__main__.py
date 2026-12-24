@@ -8,7 +8,7 @@ import time
 
 TITLE = 'OSP 2'
 MUTEX = 'Local\\OSP2-single-instance'
-COLORS = {'md': '#bfc5cf', 'yoru': '#0d0e11', 'liminal': '#c4d5ce', 'candy': '#8a62d2', 'ocean': '#031019', 'carnival': '#e2483d'}  # the window before the page is there
+COLORS = {'md': '#bfc5cf', 'yoru': '#0d0e11', 'liminal': '#c4d5ce', 'candy': '#8a62d2', 'ocean': '#031019', 'carnival': '#e2483d', 'horizon': '#07060c', 'velvet': '#16060b'}  # the window before the page is there
 
 
 def fatal(text, kind=0x10):
@@ -229,6 +229,7 @@ def main():
                 time.sleep(.05)
             app._hwnd, app._framed = box.get('hwnd', 0), box.get('framed', False)
             app._window = state.get('win')
+            app._ask_cable = '--add-cable' in sys.argv
             hub.attach(app, Bridge(app))
             app._begin()
         except Exception as e:

@@ -1,6 +1,6 @@
 """Captures the sound of a real second program. It plays a soft tone into a virtual cable, so nothing is audible.
 
-python tests/test_apps.py [start of the output name, default CABLE-D Input] [repeats]
+python tests/test_apps.py [start of the output name, default: a cable that is not in use] [repeats]
 """
 import os
 import subprocess
@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+from spare import spare_cable  # noqa: E402
 if sys.argv[1:2] == ['--child']:
     import sounddevice as sd
     api = next(i for i, a in enumerate(sd.query_hostapis()) if 'WASAPI' in a['name'])
@@ -25,13 +26,14 @@ from osp2.engine import SR, Engine
 
 REPEAT = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 e = Engine()
+CABLE = sys.argv[1] if len(sys.argv) > 1 else spare_cable(e)
 assert e.dll.osp_kept_out() > 0 and not any(a['devices'] for a in e.sd.query_hostapis() if 'WDM-KS' in a['name']) and e.devices['out']
 print('ok   raw drivers are never touched, all normal devices are there')
 exe = str(Path(sys.executable).with_name('pythonw.exe'))
 assert e.select('in', 2, {'app': 'pythonw.exe', 'name': 'Test'})['state'] == 'waiting', 'close other pythonw programs first'
 e.set('global', 0, 'tap1', 8)
 for turn in ('starts', 'was restarted') * REPEAT:
-    p = subprocess.Popen([exe, __file__, '--child', sys.argv[1] if len(sys.argv) > 1 else 'CABLE-D Input'])
+    p = subprocess.Popen([exe, __file__, '--child', CABLE])
     e.meters()  # peaks are kept until they are read
     t0 = time.time()
     while e.meters()[15] < -30 and time.time() - t0 < 15:  # strip 3, before its effects

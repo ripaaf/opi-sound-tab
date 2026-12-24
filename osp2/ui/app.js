@@ -339,7 +339,6 @@ function pgVoice() {
   return h('div', {}, top, h('h2', { style: { 'margin-top': '18px' } }, 'Mic sound'),
     h('.tones', {}, Object.entries(S.tones).map(([k, t]) => h('button.tone', { type: 'button', 'aria-pressed': String(S.tone === k), onclick: () => act(async () => { await api('set_tone', k); await refresh(); }) }, h('b', {}, icon(TONE_ICON[k]), t.label), h('span', {}, t.hint)))),
     m.iso_on > .5 ? h('.fine', {}, h('.ks', {}, S.tone === 'natural' ? pk('strip', 0, 'room', 'Room sound', 'pct') : pk('strip', 0, 'iso', 'How strict', 'pct')), h('p.dim', {}, S.tone === 'natural' ? 'How much of your room and its noises stays. At 0 % only voices are left.' : 'Higher also shuts out quieter voices, like a TV or someone else in the room. Lower it if your own soft words go missing.'), sw('Keep whispers', m.whis > .5, v => setP('strip', 0, 'whis', v ? 1 : 0), { title: 'Hears when you whisper close to the mic, lets it through and makes it a little louder' })) : '',
-    h('.fine', {}, h('p', {}, h('b', {}, 'Remove speaker sound'), h('br'), h('span.dim', {}, 'Takes out what your speakers play, like videos, music and the people in your call. Nobody hears an echo of themselves.')), sw(m.aec > .5 ? 'On' : 'Off', m.aec > .5, v => act(async () => { await setP('strip', 0, 'aec', v ? 1 : 0); drawPage(false); }))),
     h('.fine', {}, h('p', {}, h('b', {}, 'Only my voice'), h('br'), h('span.dim', {}, S.knows_me ? 'Also shuts out other people in your room, even when they are loud. Adds a little delay and uses more of your processor.' : 'Shuts out other people in your room too. OSP has to hear you talk once, for about ten seconds. What it learns stays on this computer.')),
       S.knows_me ? h('.row', {}, btn('Learn again', learnMe), btn('Forget', () => act(async () => { await api('forget_me'); await refresh(); toast('OSP forgot your voice', 'ok'); })), sw(m.me > .5 ? 'On' : 'Off', m.me > .5, v => act(async () => { await setP('strip', 0, 'me', v ? 1 : 0); drawPage(false); }))) : btn('Teach OSP my voice', learnMe, 'go')),
     h('.row', {}, h('h2', {}, 'Voice changer'), h('.sp'), foldAll(groups)),
@@ -396,7 +395,7 @@ function studio() {
   const m = [
     mod('Level', 'level', null, '', ks(K('trim', 'Input gain', 'db'), K('pan', 'Pan', 'pan'), ...(chan ? [K('duck', 'Duck', 'db', { fmt: v => v < .1 ? 'Off' : '-' + v.toFixed(0) + ' dB' })] : [])), chan ? h('p', {}, 'Duck lowers this while you talk.') : ''),
     mod('Low cut', 'low', 'hpf_on', '', ks(K('hpf', 'Below', 'hz', { log: true }))),
-    mod('Voice isolation', 'iso', 'iso_on', '', ks(K('iso', 'How strict', 'pct'), chan === 0 && K('room', 'Room sound', 'pct')), sw('Keep whispers', s.whis > .5, v => setP('strip', chan, 'whis', v ? 1 : 0)), chan === 0 && sw('Remove speaker sound', s.aec > .5, v => setP('strip', 0, 'aec', v ? 1 : 0)), chan === 0 && S.knows_me && sw('Only my voice', s.me > .5, v => setP('strip', 0, 'me', v ? 1 : 0)), h('p', {}, 'Keeps voices, removes everything else.')),
+    mod('Voice isolation', 'iso', 'iso_on', '', ks(K('iso', 'How strict', 'pct'), chan === 0 && K('room', 'Room sound', 'pct')), sw('Keep whispers', s.whis > .5, v => setP('strip', chan, 'whis', v ? 1 : 0)), chan === 0 && S.knows_me && sw('Only my voice', s.me > .5, v => setP('strip', 0, 'me', v ? 1 : 0)), h('p', {}, 'Keeps voices, removes everything else.')),
     mod('Noise removal', 'noise', 'nr_on', '', ks(K('nr', 'Amount', 'dbn')), h('p', {}, 'Simple hiss filter. Rests while Voice isolation is on.')),
     mod('Equalizer', 'eq', 'eq_on', '.wide', eqPanel()),
     mod('Gate', 'gate', 'gate_on', '', ks(K('gate_thr', 'Opens at', 'db'), K('gate_range', 'Lowers by', 'dbn'), K('gate_hold', 'Hold', 'ms'), K('gate_att', 'Attack', 'ms', { log: true }), K('gate_rel', 'Release', 'ms', { log: true })), gr('gate')),
@@ -459,7 +458,7 @@ function hearNote() {
   const draw = r => {
     const far = r.far, bad = r.apps.filter(a => !a.hears).map(a => a.name), ok = r.apps.filter(a => a.hears).map(a => a.name), list = l => l.join(' and ');
     box.classList.toggle('warn', !far || !!bad.length);
-    box.replaceChildren(...(!far ? ['Other people cannot hear OSP yet: B Stream needs a virtual cable. ', h('button', { type: 'button', style: { 'text-decoration': 'underline' }, onclick: () => makeCable(1) }, 'Make a cable')]
+    box.replaceChildren(...(!far ? ['Other people cannot hear OSP yet: B Stream needs a virtual cable. ', h('button', { type: 'button', style: { 'text-decoration': 'underline' }, onclick: plugCable }, 'Plug one in')]
       : bad.length ? [h('b', {}, `${list(bad)} ${bad.length > 1 ? 'use' : 'uses'} your microphone directly, so other people do not hear OSP.`), h('br'), bad.includes('Discord') ? 'In Discord: Settings, Voice & Video, Input Device, choose ' : 'There, choose this microphone: ', h('b', {}, `"${far}"`), '. This note changes by itself when it works.']
       : ok.length ? [h('b', {}, `${list(ok)} ${ok.length > 1 ? 'hear' : 'hears'} OSP.`), ' Your voice and pads go through.']
       : ['In Discord, OBS or your game, choose ', h('b', {}, `"${far}"`), ' as the microphone. In Discord: Settings, Voice & Video, Input Device.']));
@@ -691,7 +690,7 @@ function pgCables() {
     },
   };
   return h('div', {}, h('.row', {}, h('p', {}, 'Drag from an empty hole to where that sound should go. Pull a plug out and let go to unplug it. Point at a cable to set its volume.'), h('.sp')),
-    h('.row', { style: { margin: '10px 0 12px' } }, btn('Add a source', addSource, 'go'), btn('Add an output', addOutput, 'go'), btn('Make a cable', () => makeCable(1)), btn('Merge everything into Stream', () => act(async () => { await api('merge', 'B'); await refresh(); toast(S.chat.length ? 'Everything except your call now goes to Stream as one' : 'All sources now go to Stream as one', 'ok'); })), btn('Reset cables', () => act(async () => { const old = use.flatMap(i => OUTS.map(([a]) => [i, 'route' + a, S.strips[i]['route' + a]])); await api('default_cables'); await refresh(); toast('Cables reset', 'info', () => act(async () => { for (const [i, n, v] of old) await api('set', 'strip', i, n, v); await refresh(); })); })), tidy),
+    h('.row', { style: { margin: '10px 0 12px' } }, btn('Add a source', addSource, 'go'), btn('Add an output', addOutput, 'go'), btn('Add a virtual cable', () => addCable()), btn('Rename a cable', () => renameCable()), btn('Merge everything into Stream', () => act(async () => { await api('merge', 'B'); await refresh(); toast(S.chat.length ? 'Everything except your call now goes to Stream as one' : 'All sources now go to Stream as one', 'ok'); })), btn('Reset cables', () => act(async () => { const old = use.flatMap(i => OUTS.map(([a]) => [i, 'route' + a, S.strips[i]['route' + a]])); await api('default_cables'); await refresh(); toast('Cables reset', 'info', () => act(async () => { for (const [i, n, v] of old) await api('set', 'strip', i, n, v); await refresh(); })); })), tidy),
     hearNote(), S.warnings.map(w => h('.note.warn', {}, w)), wrap);
 }
 function recEnd(jack, bar, cabled) { /* the recorder is a place to plug things into, like any output, but nobody hears it */
@@ -731,22 +730,49 @@ function addSource() {
   };
   modal(h('.dlg.wiz', { 'aria-label': 'Add a source' }, h('.row', {}, h('h2', {}, 'Add a source'), h('.sp'), btn('Cancel', closeModal)), box)); load();
 }
-async function makeCable(b) {
-  const r = await run('cable_list'); if (!r) return;
-  const free = r.free.filter(c => !c.used), undo = c => act(async () => { await api('undo_cable', c.name); await refresh(); toast(`${c.name} has its old name back`, 'ok'); makeCable(b); });
-  const made = r.made.length ? [h('h3', {}, 'Your cables'), r.made.map(c => h('.res', {}, h('span', {}, h('b', {}, c.name), h('small', {}, ` was ${short(c.was)}`)), btn('Undo', () => undo(c))))] : [];
-  const site = () => { run('open_cable_site'); toast('Install it, then come back and choose "Find devices again" in Setup'); };
-  if (!r.free.length) return modal(h('.dlg.wiz', { 'aria-label': 'Make a cable' }, h('h2', {}, 'Make a cable'), h('p', {}, r.made.length ? 'Every installed cable already has a name.' : 'No virtual cable is installed yet.', ' Windows only accepts cable drivers that Microsoft has signed, so OSP uses the ones from VB-Audio. VB-Cable is free.'), h('.pick', {}, made), h('.row', { style: { 'margin-top': '18px' } }, h('.sp'), btn('Get VB-Cable', site, 'go'), btn('Close', closeModal))));
-  const names = r.made.map(c => c.name), name = h('input', { type: 'text', maxlength: 24, value: ['OSP Stream', 'OSP Aux', 'OSP Game', 'OSP Music'].find(n => !names.includes(n)) || '', 'aria-label': 'Name' });
-  const to = h('select', { 'aria-label': 'Plug into' }, [1, 2, 3, 4, 5].filter(b => outs().includes(b) || b === [2, 3, 4, 5].find(x => !outs().includes(x))).map(b => h('option', { value: b }, outs().includes(b) ? outName(b) : `New output ${OUTS[b][0]}`))), base = h('select', { 'aria-label': 'Installed cable' }, r.free.map(c => h('option', { value: c.name }, short(c.name).replace(/ Input$/, '') + (c.used ? ` (in use ${c.used})` : ''))));
-  to.value = b;
-  const hint = h('.note', {}), say = () => { const c = r.free.find(c => c.name === base.value); hint.textContent = c.used ? `This cable is in use ${c.used}. Its name and format change there too.` : `In a call, OBS or a game, choose "${name.value.trim() || 'your name'} Output" as the microphone.`; hint.classList.toggle('warn', !!c.used); };
-  const ok = btn('Make it', () => act(async () => { ok.disabled = true; ok.textContent = 'Making and measuring'; try { const t = await api('make_cable', name.value, +to.value, base.value); await refresh(); page !== 'cables' && go('cables'); showTest(+to.value, t, name.value.trim()); } finally { ok.disabled = false; ok.textContent = 'Make it'; } }), 'go');
-  name.addEventListener('input', say); base.addEventListener('change', say); name.addEventListener('keydown', e => { if (e.key === 'Enter') ok.click(); }); say();
-  modal(h('.dlg.wiz', { 'aria-label': 'Make a cable' }, h('h2', {}, 'Make a cable'), h('p', {}, 'A cable is a microphone that other programs can choose. OSP names it, plugs it in, then measures which Windows format is cleanest. That takes up to 20 seconds.'),
-    h('.form', {}, h('label', {}, 'Name', name), h('label', {}, 'Plug into', to), h('label', {}, 'Built on', base)), hint, !free.length && h('.note', {}, 'All installed cables are in use. ', h('button', { type: 'button', style: { 'text-decoration': 'underline' }, onclick: site }, 'Get another one from VB-Audio')),
-    h('.pick', {}, made), h('.row', { style: { 'margin-top': '18px' } }, h('.sp'), btn('Cancel', closeModal), ok)));
-  name.focus(); name.select();
+const getCable = () => { run('open_cable_site'); toast('Install it, then come back and choose "Find devices again" in Setup'); };
+/* the stream has no cable yet: take one that is installed, or bring one */
+const plugCable = () => act(async () => {
+  const c = (await api('suggest')).out1;
+  if (!c || !c.name) return addCable();
+  await api('set_device', 'out', 1, { name: c.name, api: c.api }); await refresh(); toast(`${brand(c.name)} is plugged into Stream`, 'ok');
+});
+/* The cable that comes with OSP. VB-Audio's own setup installs it, OSP names it and plugs it in */
+function addCable(back) {
+  const leave = () => { closeModal(); if (back) back(); }, box = h('div'), foot = h('.row', { style: { 'margin-top': '18px' } });
+  const by = () => h('p.dim', { style: { 'margin-top': '14px' } }, 'The cable is VB-CABLE by VB-Audio. It is donationware: free to use, and if you like it you can support its maker at ', h('button.link', { type: 'button', onclick: () => run('open_cable_site') }, 'www.vb-cable.com'), '.');
+  const show = (t, body, ...btns) => { box.replaceChildren(h('h2', {}, t), ...body, by()); fill(foot, h('.sp'), ...btns); };
+  const step = (n, t, d) => h('li', {}, h('b', {}, t), h('span', {}, d));
+  const start = () => act(async () => {
+    show('Setup is open', [h('p', {}, 'Allow it in the Windows question, choose "Install Driver" in the VB-Audio window, and close that window when it says it is done. OSP waits here.'), h('.busy', {}, h('i'))], btn('Close', leave));
+    let r; try { r = await api('add_cable'); } catch (e) { intro(); throw e; }
+    await refresh(); if (!box.isConnected) return r.state === 'ready' && toast('Your virtual cable is ready', 'ok');
+    if (r.state === 'ready') return show('Your cable is ready', [h('p', {}, r.plugged ? 'It is plugged into B Stream. ' : 'You can plug it in under Cables. ', 'In Discord, OBS or a game, choose this as the microphone:'), h('p.pickme', {}, short(r.far)),
+      r.took_over && h('.note.warn', {}, 'Windows now plays all sound into the cable, so you hear nothing. Choose your headphones again as the output in ', h('button', { type: 'button', style: { 'text-decoration': 'underline' }, onclick: () => run('open_sound_settings') }, 'Windows sound settings'), '.')], btn('Done', leave, 'go'));
+    if (r.state === 'restart') return show('Restart Windows once', [h('p', {}, 'The cable is installed, and Windows shows it after a restart. Then OSP names it and plugs it in by itself.')], btn('Done', leave, 'go'));
+    intro(r.state === 'refused' ? 'Windows was not allowed to open the setup, so nothing was installed.' : 'The setup was closed before the cable was installed.');
+  });
+  const intro = why => show('Add the OSP Virtual Cable', [why ? h('.note.warn', {}, why) : '', h('p', {}, 'A virtual cable is a microphone that other programs can choose. It carries your voice and your sounds from OSP to Discord, OBS and games.'),
+    h('ol.steps', {}, step(1, 'Allow it', 'Windows asks for permission, because this installs a driver.'), step(2, 'Choose "Install Driver"', 'The window of VB-Audio opens.'), step(3, 'Done', 'OSP names it OSP Virtual Cable and plugs it into Stream.'))], btn('Not now', leave), btn('Open setup', start, 'go'));
+  if (S.cable === 'on') show('You already have this cable', [h('p', {}, 'VB-CABLE is installed on this PC, and Windows can only have one of it. You can give it another name. VB-Audio also offers more cables on its site.')], btn('More cables', getCable), btn('Close', leave), btn('Rename it', () => renameCable(), 'go'));
+  else if (S.cable === 'restart') show('Restart Windows once', [h('p', {}, 'The cable is installed, and Windows shows it after a restart. Then OSP names it and plugs it in by itself.')], btn('Done', leave, 'go'));
+  else intro();
+  modal(h('.dlg.wiz', { 'aria-label': 'Add a virtual cable' }, box, foot)); const main = foot.querySelector('.go'); main && main.focus();
+}
+/* one line for each cable that is installed. Only the name changes, nothing else */
+async function renameCable(focus) {
+  const l = await run('cable_list'); if (!l) return; if (!l.length) return addCable();
+  const rows = l.map(c => {
+    const inp = h('input.text', { value: c.name, maxlength: 24, spellcheck: 'false', 'aria-label': `New name for ${c.name}` }), ok = btn('Rename', () => save(), 'go'), changed = () => { const v = inp.value.trim(); ok.disabled = !v || v === c.name; };
+    const save = () => act(async () => { if (ok.disabled) return; ok.disabled = true; try { const n = await api('rename_cable', c.id, inp.value); await refresh(); toast(`Renamed. Other programs now call it "${short(n.far)}"`, 'ok'); renameCable(n.near); } finally { changed(); } });
+    inp.addEventListener('input', changed); inp.addEventListener('keydown', e => { if (e.key === 'Enter') save(); }); changed();
+    return h('.crow', { 'data-id': c.id }, inp, ok, h('small', {}, [`Microphone in other programs: "${short(c.far)}"`, c.used && `In use ${c.used}`].filter(Boolean).join('. ')),
+      c.was && h('button.link', { type: 'button', onclick: () => act(async () => { await api('undo_cable', c.name); await refresh(); toast(`It is called ${c.was} again`, 'ok'); renameCable(); }) }, `Back to ${c.was}`));
+  });
+  modal(h('.dlg.wiz', { 'aria-label': 'Rename a cable' }, h('h2', {}, 'Rename a cable'),
+    h('p', {}, 'Give an installed virtual cable a name you recognise in Discord, OBS or a game. Only the name changes. A program that is already open may need a restart to show it.'),
+    h('.crows', {}, rows), h('.row', { style: { 'margin-top': '18px' } }, h('.sp'), btn('Close', closeModal))));
+  const f = [...document.querySelectorAll('.crow')].find(r => r.dataset.id === focus) || document.querySelector('.crow'); if (f) { const i = f.querySelector('input'); i.focus(); i.select(); }
 }
 async function testCable(b, el) {
   const t = el && el.textContent; if (el) { el.disabled = true; el.textContent = 'Testing'; }
@@ -754,16 +780,15 @@ async function testCable(b, el) {
   if (el && el.isConnected) { el.disabled = false; el.textContent = t; }
   if (r) showTest(b, r);
 }
-function showTest(b, r, made, tuned) {
+function showTest(b, r, tuned) {
   const k = v => (v / 1000).toFixed(v % 1000 ? 1 : 0) + ' kHz', row = (n, v, good) => h('.res' + (good ? '' : '.no'), {}, h('span', {}, n), h('b', {}, v));
-  const fix = btn('Find the best format', () => act(async () => { fix.disabled = true; fix.textContent = 'Measuring, up to 20 s'; const { old, test } = await api('tune_cable', b); await refresh(); const same = JSON.stringify(old) === JSON.stringify(test.ends); toast(same ? 'This format is already the best one' : `Cable set to ${k(test.ends[0][0])}`, 'ok', same ? null : () => act(async () => { await api('tune_cable', b, old); await refresh(); toast('Old format is back'); })); showTest(b, test, null, true); }), 'go');
-  modal(h('.dlg.wiz', { 'aria-label': 'Cable test' }, h('h2', {}, r.silent ? 'Nothing arrived' : r.ok ? made ? `${made} is ready` : 'This cable is clean' : 'This cable can sound better'),
+  const fix = btn('Find the best format', () => act(async () => { fix.disabled = true; fix.textContent = 'Measuring, up to 20 s'; const { old, test } = await api('tune_cable', b); await refresh(); const same = JSON.stringify(old) === JSON.stringify(test.ends); toast(same ? 'This format is already the best one' : `Cable set to ${k(test.ends[0][0])}`, 'ok', same ? null : () => act(async () => { await api('tune_cable', b, old); await refresh(); toast('Old format is back'); })); showTest(b, test, true); }), 'go');
+  modal(h('.dlg.wiz', { 'aria-label': 'Cable test' }, h('h2', {}, r.silent ? 'Nothing arrived' : r.ok ? 'This cable is clean' : 'This cable can sound better'),
     r.silent ? h('p', {}, `The test tone did not reach "${r.far}". Check in Windows sound settings that it is not muted.`) : [
       row('Volume', Math.abs(r.level) < .5 ? 'Unchanged' : `${r.level > 0 ? '+' : ''}${r.level} dB`, Math.abs(r.level) < .5), row('Noise', `${r.floor} dB`, r.floor < -85), row('Clicks or gaps', r.clicks ? String(r.clicks) : 'None', !r.clicks), row('Format, in and out', `${k(r.ends[0][0])}, ${r.ends[0][1]} bit and ${k(r.ends[1][0])}, ${r.ends[1][1]} bit`, r.ends[0][0] === r.ends[1][0]), row('Delay', `about ${r.ms} ms`, true)],
-    made && h('.note', {}, `In Discord, OBS or your game, choose "${r.far}" as the microphone. A program that is already open may need a restart to show the new name.`),
     !r.silent && Math.abs(r.level) >= .5 && h('.note', {}, `Set the volume of "${r.far}" to 100 in Windows sound settings.`),
-    !r.ok && !r.silent && h('.note', {}, tuned || made ? 'This is the cleanest format OSP found for this cable.' : 'A cable is only clean in the format it uses inside. OSP can try the formats and keep the best one.'),
-    h('.row', { style: { 'margin-top': '18px' } }, h('.sp'), !r.ok && !r.silent && !tuned && !made && fix, btn('Done', closeModal, r.ok || tuned || made ? 'go' : ''))));
+    !r.ok && !r.silent && h('.note', {}, tuned ? 'This is the cleanest format OSP found for this cable.' : 'A cable is only clean in the format it uses inside. OSP can try the formats and keep the best one.'),
+    h('.row', { style: { 'margin-top': '18px' } }, h('.sp'), !r.ok && !r.silent && !tuned && fix, btn('Done', closeModal, r.ok || tuned ? 'go' : ''))));
 }
 
 /* ------------------------------------------------------------------ recordings */
@@ -861,11 +886,11 @@ function setTheme(t, e) {
   document.documentElement.style.setProperty('--x', (e ? e.clientX : innerWidth / 2) + 'px'); document.documentElement.style.setProperty('--y', (e ? e.clientY : 0) + 'px');
   if (document.startViewTransition && !calm()) document.startViewTransition(go); else go();
 }
-const THEMES = [['md', 'MiniDisc'], ['yoru', 'Midnight'], ['liminal', 'Liminal'], ['candy', 'Y2K Candy'], ['ocean', 'Deep Ocean'], ['carnival', 'Carnival']];
+const THEMES = [['md', 'MiniDisc'], ['liminal', 'Liminal'], ['candy', 'Y2K Candy'], ['carnival', 'Carnival'], ['yoru', 'Midnight'], ['ocean', 'Deep Ocean'], ['horizon', 'Event Horizon'], ['velvet', 'Velvet Noir']];
 function themeCards() { /* each card shows its own moving background, and moves while you point at it */
   return h('.themes', { role: 'group', 'aria-label': 'Look' }, THEMES.map(([id, n], i) => {
-    const c = h('canvas', { width: 300, height: 108, 'aria-hidden': 'true' }), g = c.getContext('2d'); let on = false, t = 20 + i * 7, last = 0;
-    const paint = () => { g.setTransform(.34, 0, 0, .34, 0, 0); SCENES[id](g, 882, 318, t, true); }, go = now => { if (!on || !c.isConnected) return; if (now - last > 38) { t += Math.min(.1, (now - last) / 1000); last = now; paint(); } requestAnimationFrame(go); };
+    const c = h('canvas', { width: 240, height: 96, 'aria-hidden': 'true' }), g = c.getContext('2d'); let on = false, t = 20 + i * 7, last = 0;
+    const paint = () => { g.setTransform(.3, 0, 0, .3, 0, 0); SCENES[id](g, 800, 320, t, true); }, go = now => { if (!on || !c.isConnected) return; if (now - last > 38) { t += Math.min(.1, (now - last) / 1000); last = now; paint(); } requestAnimationFrame(go); };
     const move = v => { if (v && !on && !calm()) { on = true; last = performance.now(); requestAnimationFrame(go); } else on = v && on; };
     paint(); return h('button.theme', { type: 'button', 'data-theme': id, 'aria-pressed': String(S.theme === id), onclick: e => setTheme(id, e), onpointerenter: () => move(true), onpointerleave: () => move(false) }, c, h('span', {}, n));
   }));
@@ -945,7 +970,7 @@ async function wizard() {
     () => ['Welcome to OSP 2', h('div', {}, h('p', {}, S.migrated && S.first_run ? `Your ${S.migrated === 1 ? 'sound and its hotkey are' : S.migrated + ' sounds and their hotkeys are'} already here. Setup takes about a minute.` : 'Setup takes about a minute. First, choose a look.'), themeCards())],
     async () => { await ensure('out0', want(g.out0)); return ['Where do you listen?', h('div', {}, h('p', {}, 'Choose your headphones or speakers.'), devSelect('out0', show), testBtn(0))]; },
     async () => { await ensure('in0', want(g.in0)); const b = h('i'); meterBar = v => { b.style.transform = `scaleX(${v})`; }; return ['Which microphone?', h('div', {}, h('p', {}, 'Say something. The bar should move.'), devSelect('in0', show), h('.big', {}, b))]; },
-    async () => { await ensure('out1', want(g.out1)); const st = S.status.out1, on = st && st.state === 'on', pair = on && S.cables[1] ? short(st.name).replace('Input', 'Output') : ''; return ['Let other people hear it', h('div', {}, h('p', {}, g.out1 && g.out1.name || on ? 'OSP sends your voice and your sounds through a virtual cable to calls, streams and games.' : 'This needs a virtual cable, a small free driver. You can skip it and add it later.'), devSelect('out1', show), pair ? hearNote() : !on ? btn('Get VB-Cable, free', () => run('open_cable_site')) : '')]; },
+    async () => { await ensure('out1', want(g.out1)); const st = S.status.out1, on = st && st.state === 'on', pair = on && S.cables[1] ? short(st.name).replace('Input', 'Output') : ''; return ['Let other people hear it', h('div', {}, h('p', {}, g.out1 && g.out1.name || on ? 'OSP sends your voice and your sounds through a virtual cable to calls, streams and games.' : 'This needs a virtual cable, a small free driver. You can skip it and add it later.'), devSelect('out1', show), pair ? hearNote() : !on ? btn('Add a virtual cable', () => addCable(show), 'go') : '')]; },
     () => { const b = h('div'); tuneUI(b); return ['Make your voice sound good', b]; },
     () => ['Ready', h('div', {}, h('p', { style: { 'font-size': '16px' } }, 'Drop sound files anywhere on the window. Click a disc to play it. Use the dots on a disc to set a hotkey or trim it.'), h('p', { style: { 'margin-top': '12px' } }, S.keys.replay && S.rec_on && S.rec_keep ? `Something funny happened? ${S.keys.replay} saves the last ${span(S.replay_sec)}.` : ''))],
   ];
@@ -1051,6 +1076,39 @@ const SCENES = {
     const C = ['#ffd968', '#0a8f9a', '#fff7e6', '#7a2f8f', '#f58fb0'];
     for (let i = 0; i < 70; i++) { const s = Math.sin(i * 91.700) * .5 + .5, u = Math.sin(i * 47.300) * .5 + .5, x = ((u * 1.700 + i * .137) % 1) * W + Math.sin(t * .9 + i) * 14, y = (i * 97 + t * (16 + s * 26)) % (H + 30) - 15, q = t * (1 + s * 1.500) + i; g.save(); g.translate(x, y); g.rotate(q * .6); g.fillStyle = C[i % 5]; const w = 7 + s * 5; if (i % 4) g.fillRect(-w / 2, -w * .3 * Math.cos(q), w, w * .6 * Math.cos(q)); else { g.beginPath(); g.ellipse(0, 0, w * .45, Math.abs(w * .45 * Math.cos(q)) + .4, 0, 0, 7); g.fill(); } g.restore(); }
   },
+  horizon(g, W, H, t) { /* a black hole bends the light of the disc around it, and stars fall in */
+    const cx = W * .5, cy = H * .5, R = Math.min(W * .16, H * .27), tilt = .2;
+    let G = g.createRadialGradient(cx, cy, R, cx, cy, Math.hypot(W, H) * .56); G.addColorStop(0, '#241640'); G.addColorStop(.45, '#0f0a1e'); G.addColorStop(1, '#07060c'); g.fillStyle = G; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 130; i++) { /* stars spiral inwards, faster the closer they are */
+      const s = Math.sin(i * 91.700) * .5 + .5, u = Math.sin(i * 47.300) * .5 + .5, k = 1 - (t * (.006 + s * .006) + i * .137) % 1, d = R * 1.250 + k * k * Math.hypot(W, H) * .56, a = i * 2.399 + 2.600 / (k + .24) + t * .01, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * .82, z = .8 + u * 1.700;
+      g.globalAlpha = Math.min(1, (1 - k) * 6) * (.3 + u * .6); g.fillStyle = i % 5 ? '#e6ddff' : '#ffb98a'; g.fillRect(x, y, z, z);
+    }
+    g.globalAlpha = 1; g.save(); g.translate(cx, cy); g.rotate(-.16);
+    G = g.createRadialGradient(0, 0, R * .9, 0, 0, R * 2.600); G.addColorStop(0, `rgba(255,150,90,${.34 + pulse * .3})`); G.addColorStop(.4, 'rgba(170,110,255,.15)'); G.addColorStop(1, 'rgba(120,80,220,0)'); g.fillStyle = G; g.fillRect(-R * 2.600, -R * 2.600, R * 5.200, R * 5.200);
+    const ring = (from, to) => { for (let q = 0; q < 15; q++) { const r = R * (1.260 + q * .092), w = Math.sin(q * 2.300 + t * (.9 - q * .04)); g.globalAlpha = (.62 - q * .036) * (.8 + .2 * w) + pulse * .15; g.strokeStyle = q < 3 ? '#fff0da' : q < 8 ? '#ffb27a' : q < 12 ? '#e0708e' : '#8d63e6'; g.lineWidth = R * .062; g.beginPath(); g.ellipse(0, 0, r, r * tilt, 0, from, to); g.stroke(); } g.globalAlpha = 1; };
+    ring(Math.PI, 6.2832); /* the far half of the disc */
+    for (let q = 0; q < 5; q++) { g.globalAlpha = .5 - q * .09 + pulse * .2; g.strokeStyle = q < 2 ? '#ffe3c2' : '#ff9d6e'; g.lineWidth = R * .045; g.beginPath(); g.arc(0, 0, R * (1.050 + q * .045), Math.PI * .97, 6.2832 + Math.PI * .03); g.stroke(); } /* its light, bent over the top */
+    g.globalAlpha = 1; g.fillStyle = '#020104'; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,226,196,.55)'; g.lineWidth = 1.500; g.stroke();
+    ring(0, Math.PI);
+    for (let i = 0; i < 9; i++) { const r = R * (1.300 + (i % 5) * .22), a = t * (1.100 - (i % 5) * .13) + i * 1.900, f = Math.sin(a); if (f < 0 && Math.abs(Math.cos(a) * r) < R) continue; g.globalAlpha = .5 + .4 * f; g.fillStyle = '#fff6e8'; g.beginPath(); g.arc(Math.cos(a) * r, f * r * tilt, 1.700, 0, 7); g.fill(); } /* hot spots that go round */
+    g.restore(); g.globalAlpha = 1;
+  },
+  velvet(g, W, H, t) { /* a small jazz club after midnight: heavy curtains, two slow spotlights, dust in the light */
+    const n = Math.max(9, Math.round(W / 74)), w = W / n; g.fillStyle = '#16060b'; g.fillRect(0, 0, W, H);
+    for (let i = -1; i <= n; i++) { /* folds that sway, more at the bottom */
+      const s = Math.sin(t * .42 + i * .7) * 9 + Math.sin(t * .23 + i * 1.900) * 6, x = i * w, G = g.createLinearGradient(x, 0, x + w * 1.150, 0); G.addColorStop(0, '#1d060d'); G.addColorStop(.34, '#5e1526'); G.addColorStop(.5, '#7c2034'); G.addColorStop(.68, '#4a101d'); G.addColorStop(1, '#19050b');
+      g.fillStyle = G; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + w * 1.040, 0); g.quadraticCurveTo(x + w * 1.040, H * .5, x + w * 1.040 + s * 1.300, H); g.lineTo(x + s, H); g.quadraticCurveTo(x, H * .5, x, 0); g.fill();
+    }
+    let G = g.createLinearGradient(0, 0, 0, H); G.addColorStop(0, 'rgba(12,2,6,.72)'); G.addColorStop(.3, 'rgba(12,2,6,.12)'); G.addColorStop(.72, 'rgba(12,2,6,.2)'); G.addColorStop(1, 'rgba(12,2,6,.8)'); g.fillStyle = G; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'lighter';
+    for (const [o, p, c] of [[.2, 0, '255,196,140'], [.8, 2.400, '255,140,150']]) { /* spotlights */
+      const x0 = W * o, x1 = W * (.5 + Math.sin(t * .17 + p) * .32), y1 = H * .86, r = Math.max(70, W * .1), a = .17 + pulse * .2;
+      G = g.createLinearGradient(x0, 0, x1, y1); G.addColorStop(0, `rgba(${c},${a * 1.500})`); G.addColorStop(1, `rgba(${c},${a * .25})`); g.fillStyle = G; g.beginPath(); g.moveTo(x0 - 9, -10); g.lineTo(x0 + 9, -10); g.lineTo(x1 + r, y1); g.lineTo(x1 - r, y1); g.fill();
+      g.save(); g.translate(x1, y1); g.scale(1, .24); G = g.createRadialGradient(0, 0, 0, 0, 0, r * 1.250); G.addColorStop(0, `rgba(${c},${a * 2})`); G.addColorStop(.75, `rgba(${c},${a})`); G.addColorStop(1, `rgba(${c},0)`); g.fillStyle = G; g.fillRect(-r * 1.300, -r * 1.300, r * 2.600, r * 2.600); g.restore();
+    }
+    g.fillStyle = '#ffd9b0'; for (let i = 0; i < 60; i++) { const s = Math.sin(i * 91.700) * .5 + .5, u = Math.sin(i * 47.300) * .5 + .5, x = ((u * 1.700 + i * .137) % 1) * W + Math.sin(t * .3 + i) * 22, y = H - ((s * H * 5 + t * (4 + u * 8)) % H); g.globalAlpha = (.1 + .3 * (Math.sin(t * .8 + i * 2) * .5 + .5)) * (1 + pulse); g.beginPath(); g.arc(x, y, .8 + s * 1.700, 0, 7); g.fill(); }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  },
 };
 let ambLast = 0, sceneT = 10, pulse = 0, holes = null; /* pulse: how loud it is. The scene moves along with it */
 function drawAmbient(now) {
@@ -1148,7 +1206,7 @@ async function start() {
   tint(); drawBar(); drawAll(); loop(); new ResizeObserver(() => { holes = null; amb = null; }).observe($('#page'));
   document.body.classList.add('ready');
   if (S.notice) toast(S.notice, 'error');
-  if (S.first_run) wizard();
+  if (S.first_run) wizard(); else if (S.ask_cable && S.cable !== 'on') addCable();
 }
 { const k = new URLSearchParams(location.search).get('k'); if (k) { sessionStorage.k = k; history.replaceState(null, '', '/'); } }
 let veil = 0;

@@ -331,10 +331,15 @@ def measured(bus):  # like the real CABLE-D: only clean at 44.1 kHz
 
 
 q.test_cable = measured
-assert [c['name'] for c in q.cable_list()['free']] == ['CABLE-D Input (VB D)']
-assert q.make_cable(' My (cool)  cable ', 1, 'CABLE-D Input (VB D)')['far'] == 'My cool cable Output (VB D)'
-assert w.now[('in', 'My cool cable Output (VB D)')] == [44100, 24] == w.now[('out', 'My cool cable Input (VB D)')] and q._s['devices']['out1']['name'] == 'My cool cable Input (VB D)'
-assert not q.cable_list()['free'] and q.suggest()['out1']['name'] == 'My cool cable Input (VB D)'
+D = 'CABLE-D Input (VB D)'
+assert [(c['id'], c['name'], c['was']) for c in q.cable_list()] == [(D, 'CABLE-D', '')]
+q.set_device('out', 1, {'name': D, 'api': 'WASAPI'}); routes = json.dumps(q._s['strips'])
+assert q.rename_cable(D, ' My (cool)  cable ')['far'] == 'My cool cable Output (VB D)'
+assert w.now[('in', 'My cool cable Output (VB D)')] == [44100, 16] and w.now[('out', 'My cool cable Input (VB D)')] == [48000, 24]  # only the name changes, never the format
+assert q._s['devices']['out1']['name'] == 'My cool cable Input (VB D)' and json.dumps(q._s['strips']) == routes
+assert [(c['name'], c['was'], c['used']) for c in q.cable_list()] == [('My cool cable', 'CABLE-D', 'by OSP')] and q.suggest()['out1']['name'] == 'My cool cable Input (VB D)'
+q.rename_cable('My cool cable Input (VB D)', 'Second'); q.rename_cable('Second Input (VB D)', 'My cool cable')  # again and again, the first name is kept
+assert [c['was'] for c in q.cable_list()] == ['CABLE-D'] and len(q._s['cables']) == 1
 q._e.volume, q._e.users = lambda k, n: (30, n == 'Speakers (R)'), lambda k, n: [os.getpid()] if n.startswith('My cool') else []
 assert q.chime(1) == {'name': 'My cool cable Input (VB D)', 'volume': 30} and 'Choose' in fails(q.chime, 2)
 r = q.listeners(); assert r['far'].startswith('My cool cable Output') and [x['hears'] for x in r['apps']] == [True], r
@@ -343,13 +348,49 @@ print('ok   test sound explains silence, OSP knows who listens')
 q.undo_cable('My cool cable')
 assert w.now == before and q._s['devices']['out1']['name'] == 'CABLE-D Input (VB D)' and not q._s['cables']
 w.refuse = ('X Output',)
-assert 'refused' in fails(q.make_cable, 'X', 1, 'CABLE-D Input (VB D)') and w.now == before and not q._s['cables']
-assert 'name' in fails(q.make_cable, ' () ', 1, 'CABLE-D Input (VB D)')
+assert 'refused' in fails(q.rename_cable, D, 'X') and w.now == before and not q._s['cables']
+assert 'name' in fails(q.rename_cable, D, ' () ') and 'no longer' in fails(q.rename_cable, 'Gone Input (VB)', 'Y')
 q.test_cable = lambda bus: {**measured(bus), 'ok': False, 'floor': -80 if q._ends(bus, q._far_end(bus))[0][0] == 48000 else -60}
 r = q.tune_cable(1); assert r['old'] == list(before.values())[:2] and r['test']['floor'] == -80 and w.now[('out', 'CABLE-D Input (VB D)')] == [48000, 24], (r, w.now)
 q.tune_cable(1, r['old']); assert w.now == before
 q.bends({'1B': [.1, 50], '3B': [0, 9]}); q._reset_strip(1, {}); assert q.state()['bends'] == {'3B': [0, 9]}
-print('ok   making a cable: named, best format, undone completely, all or nothing')
+q._s['cables'] = [{'name': 'Old', 'near': D, 'far': 'CABLE-D Output (VB D)', 'near_was': 'CABLE-D Input', 'far_was': 'CABLE-D Output', 'formats': [[48000, 24], [44100, 16]]}]
+w.now[('out', D)] = [44100, 24]; q.undo_cable('Old'); assert w.now == before and not q._s['cables']  # made by an older version, which also changed the format
+print('ok   renaming a cable: only the name, undone completely, all or nothing')
+
+# ---------------------------------------------------------------- the cable that comes with OSP. Nothing is installed here
+import hashlib
+from osp2 import cable
+from osp2.engine import base_dir
+pack = base_dir() / 'bin' / 'vb-cable' / cable.PACK
+exe = cable.unpack(pack, tmp / 'cable'); assert exe.is_file() and (tmp / 'cable' / 'readme.txt').is_file() and hashlib.sha256(pack.read_bytes()).hexdigest() == cable.SHA256
+(tmp / 'bad.zip').write_bytes(pack.read_bytes()[:-9] + b'123456789')
+assert 'damaged' in fails(cable.unpack, tmp / 'bad.zip', tmp / 'cable2') and not (tmp / 'cable2').exists() and 'vb-cable.com' in fails(cable.unpack, tmp / 'none.zip', tmp / 'cable2')
+VB, FAR = f'CABLE Input {cable.TAIL}', f'CABLE Output {cable.TAIL}'
+real, there, slept = (cable.run_setup, cable.present, time.sleep), [False], []
+def setup(does, answer=True):
+    def run(exe, hwnd=0):
+        assert exe.is_file()
+        if does:
+            w.now[('out', VB)], w.now[('in', FAR)] = [48000, 24], [48000, 24]
+        return answer
+    return run
+cable.present, time.sleep, w.refuse = lambda: there[0], lambda s: slept.append(s), ()
+q.set_device('out', 1, None)
+cable.run_setup = setup(False, False); assert q.add_cable() == {'state': 'refused'} and q.state()['cable'] == ''
+cable.run_setup = setup(False); assert q.add_cable() == {'state': 'closed'} and not q._s['cable_wait']
+there[0] = True; assert q.add_cable() == {'state': 'restart'} and q.state()['cable'] == 'restart'  # Windows shows it after a restart
+setup(True)(exe); q._e.rescan(); q._resume_cable(); assert q.state()['cable'] == 'on' and q._s['devices']['out1']['name'] == f'OSP Virtual Cable Input {cable.TAIL}' and not q._s['cable_wait']
+assert 'already' in fails(q.add_cable)
+q.undo_cable('OSP Virtual Cable'); del w.now[('out', VB)], w.now[('in', FAR)]; q._e.rescan(); q.set_device('out', 1, {'name': D, 'api': 'WASAPI'})
+q._e.default_device = lambda k: {'name': VB if ('out', VB) in w.now or ('out', f'OSP Virtual Cable Input {cable.TAIL}') in w.now else 'Speakers (R)'}
+cable.run_setup = setup(True); got = q.add_cable()
+assert got == {'state': 'ready', 'far': f'OSP Virtual Cable Output {cable.TAIL}', 'plugged': False, 'took_over': True} and q._s['devices']['out1']['name'] == D, got  # a cable in use stays plugged in
+q.undo_cable('OSP Virtual Cable'); del w.now[('out', VB)], w.now[('in', FAR)]; q._e.rescan(); cable.run_setup, cable.present, time.sleep = real
+print('ok   the cable that comes with OSP: checked, refused, closed, after a restart, named and plugged in')
+q.set_tone('natural'); q._s['strips']['mic']['aec'] = 0; q._no_echo(); assert mic(q)['aec'] == 1; q.set_tone('raw'); q._no_echo(); assert mic(q)['aec'] == 0; q.set_tone('isolation'); assert mic(q)['aec'] == 1
+q.save_scene(0, 'Old one'); q._s['scenes']['0']['strips']['mic']['aec'] = 0; q.load_scene(0); assert mic(q)['aec'] == 1; q.delete_scene(0)
+print('ok   the sound of the speakers is always taken out, except in Raw')
 
 n = np.arange(SR * 2) / SR
 s1 = (.1 * np.sin(2 * np.pi * 1000 * n))[:, None].repeat(2, 1)

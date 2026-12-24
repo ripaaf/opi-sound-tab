@@ -126,7 +126,7 @@ def tidy_settings(s):
     if 'bends' in s:
         s['bends'] = {k: v for k, v in s['bends'].items() if isinstance(v, list) and len(v) == 2 and all(map(real, v))}
     if 'cables' in s:
-        s['cables'] = [c for c in s['cables'] if isinstance(c, dict) and all(isinstance(c.get(k), str) for k in ('name', 'near', 'far', 'near_was', 'far_was')) and isinstance(c.get('formats'), list) and len(c['formats']) == 2]
+        s['cables'] = [c for c in s['cables'] if isinstance(c, dict) and all(isinstance(c.get(k), str) for k in ('name', 'near', 'far', 'near_was', 'far_was')) and isinstance(c.get('formats'), list) and len(c['formats']) in (0, 2)]
     if 'remote' in s:
         d = s['remote'].get('devices')
         s['remote'] = {'on': s['remote'].get('on') is True, 'port': s['remote']['port'] if isinstance(s['remote'].get('port'), int) and 1024 < s['remote']['port'] < 65536 else 8777,

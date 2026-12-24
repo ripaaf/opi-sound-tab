@@ -340,20 +340,26 @@ def light_without_networks():
     return f'works, noise at {float(r[1]):.0f} dB'
 
 
-@test
-def whispers_stay():
-    """A whisper is only hiss, but shaped by the mouth. It has to pass, steady hiss and clicks must not."""
-    rng = np.random.default_rng(8)
-    own = talk()[:, 0]
+def whispered(own, rng):
+    """The mouth of real words, moving hiss instead of a voice."""
     n, w = len(own), np.hanning(1025)[:-1]
     x = np.zeros(n)
-    for i in range(0, n - 1024, 256):  # the mouth of real words, moving hiss instead of a voice
+    for i in range(0, n - 1024, 256):
         s = np.log(np.abs(np.fft.rfft(own[i:i + 1024] * w)) + 1e-5)
         c = np.fft.irfft(s)
         c[60:-60] = 0
         f = np.fft.rfftfreq(1024, 1 / SR)
         shape = np.exp(np.fft.rfft(c).real) * np.clip(f / 500, .1, 8) ** .9
         x[i:i + 1024] += w * np.fft.irfft(np.fft.rfft(rng.normal(0, 1, 1024)) * shape)
+    return x
+
+
+@test
+def whispers_stay():
+    """A whisper is only hiss, but shaped by the mouth. It has to pass, steady hiss and clicks must not."""
+    rng = np.random.default_rng(8)
+    own = talk()[:, 0]
+    x, n = whispered(own, rng), len(own)
     x *= .02 / x.std()
     t = np.arange(n) / SR
     room = rng.normal(0, .0002, n)
@@ -370,6 +376,41 @@ def whispers_stay():
     left = db(new(iso_on=1, whis=1).test(st(hiss + room))[1][SR * 3:]) - db(hiss[SR * 3:])
     assert on > .85 and off < .5 and left < -40, (on, off, left)
     return f'{on:.0%} of a whisper comes through (without this {off:.0%}), hiss that starts suddenly {left:.0f} dB'
+
+
+@test
+def whispers_after_talking():
+    """You talk, then whisper far more softly, also with Only my voice: a whisper has no voice to be known by. A rattling hit after talking stays out."""
+    rng, own, e = np.random.default_rng(12), talk()[:, 0], Engine(start=False)
+    own = own / own.std() * .05
+    x = whispered(own, rng)[:SR * 4]
+    x *= .006 / x.std()
+    m = np.arange(24000)
+    hit = sum(rng.uniform(.3, 1) * np.convolve(rng.normal(0, 1, 24000), np.sin(2 * np.pi * f * np.arange(96) / SR) * np.hanning(96), 'same') * np.exp(-m / (d * SR)) for f, d in ((500, .1), (1400, .07), (3200, .04), (6500, .02)))
+    hits = np.zeros(SR * 4)
+    for t in (.1, .52, .9, 1.45, 2.1, 2.5, 3.1):
+        hits[int(t * SR):int(t * SR) + 24000] += rng.uniform(.3, 1) * hit
+    hits *= .06 / hits.std()
+    first, gap = own[:SR * 3], np.zeros(int(SR * 1.5))
+    noise = rng.normal(0, 3e-4, len(first) + 3 * len(gap) + SR * 8)
+    level = lambda q: np.array([db(q[i:i + 960]) for i in range(0, len(q) - 960, 960)])
+    voice = (ctypes.c_float * 256)()
+    z = np.ascontiguousarray(own, np.float32)
+    assert e.dll.osp_learn(z.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), len(z), voice) > 0
+    at, got = len(first) + len(gap), []
+    for sound, me in ((x, 0), (x, 1), (hits, 0)):
+        e.dll.osp_me(voice)
+        y = cleaner(np.r_[first, gap, sound, gap, hits, gap] + noise, me=me)
+        d = 3840 if me else 3360
+        a, b = level(sound), level(y[at + d:at + d + len(sound)])
+        loud = a > np.percentile(a, 95) - 18
+        got.append(float(np.mean(b[loud] > a[loud] - 12)) if sound is x else db(y[at + d:at + d + len(sound)]) - db(sound))
+        if sound is x and not me:
+            z = at + d + len(sound) + len(gap)
+            after = db(y[z:z + len(hits)]) - db(hits)
+    e.dll.osp_me(None)
+    assert got[0] > .8 and got[1] > .7 and got[2] < -30 and after < -10, (got, after)
+    return f'{got[0]:.0%} comes through, {got[1]:.0%} with only my voice, rattling hits {got[2]:.0f} dB, right after whispering {after:.0f} dB'
 
 
 @test

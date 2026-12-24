@@ -16,7 +16,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("OSP 2 Setup")]
 [assembly: AssemblyProduct("OSP 2")]
-[assembly: AssemblyVersion("3.2.1.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
 
 static class Setup {
     const string Name = "OSP 2", Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\OSP2";
@@ -33,6 +33,8 @@ static class Setup {
     }
     static string Menu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Name + ".lnk"); } }
     static string Desk { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Name + ".lnk"); } }
+    // The cable is VB-CABLE by VB-Audio. This installer does not install it: OSP opens VB-Audio's own setup afterwards.
+    public static bool HasCable { get { using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\VBAudioVACMME")) return k != null; } }
     public static string Exe(string dir) { return Path.Combine(dir, "app", "OSP2.exe"); }
 
     [STAThread]
@@ -114,7 +116,7 @@ static class Setup {
         Link(Menu, Exe(dir));
         if (desktop) Link(Desk, Exe(dir));
         using (var k = Registry.CurrentUser.CreateSubKey(Key)) {
-            k.SetValue("DisplayName", Name); k.SetValue("DisplayVersion", "3.2.1"); k.SetValue("Publisher", "OpiSoundTab");
+            k.SetValue("DisplayName", Name); k.SetValue("DisplayVersion", "3.3.0"); k.SetValue("Publisher", "OpiSoundTab");
             k.SetValue("DisplayIcon", Exe(dir)); k.SetValue("InstallLocation", dir);
             k.SetValue("UninstallString", "\"" + un + "\""); k.SetValue("QuietUninstallString", "\"" + un + "\" /S");
             k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);
@@ -164,7 +166,8 @@ static class Setup {
 class Window : Form {
     readonly string dir;
     readonly Button go = new Button();
-    readonly CheckBox desk = new CheckBox();
+    readonly CheckBox desk = new CheckBox(), cable = new CheckBox();
+    readonly Label by = new Label();
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
     float angle, shown;
     int target;
@@ -179,16 +182,19 @@ class Window : Form {
         Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
         go.Text = "Install"; go.SetBounds(368, 254, 168, 44); go.FlatStyle = FlatStyle.Flat; go.FlatAppearance.BorderSize = 0;
         go.BackColor = Color.FromArgb(207, 47, 8); go.ForeColor = Color.White; go.Font = new Font("Bahnschrift", 13f); go.Click += Click_;
-        desk.Text = "Desktop shortcut"; desk.Checked = true; desk.SetBounds(24, 264, 200, 26);
-        Controls.Add(go); Controls.Add(desk); AcceptButton = go;
+        desk.Text = "Desktop shortcut"; desk.Checked = true; desk.SetBounds(24, 240, 300, 26);
+        cable.Text = "Add a virtual cable, so others can hear OSP"; cable.Checked = true; cable.SetBounds(24, 268, 330, 26);
+        by.Text = "VB-CABLE by VB-Audio, donationware, www.vb-cable.com"; by.Font = new Font("Bahnschrift", 8.5f); by.ForeColor = Color.FromArgb(74, 82, 98); by.SetBounds(41, 294, 320, 18);
+        Controls.Add(go); Controls.Add(desk);
+        if (Setup.HasCable) { cable.Checked = false; desk.SetBounds(24, 264, 300, 26); } else { Controls.Add(cable); Controls.Add(by); } AcceptButton = go;
         clock.Interval = 16; clock.Tick += (s, e) => { if (busy || done) angle += busy ? 9 : 2; else angle += 1; shown += (target - shown) * .15f; Invalidate(new Rectangle(0, 0, 560, 245)); };
         clock.Start();
         FormClosing += (s, e) => { if (busy) e.Cancel = true; };
     }
 
     void Click_(object s, EventArgs e) {
-        if (done) { Process.Start(new ProcessStartInfo(Setup.Exe(dir)) { UseShellExecute = true }); Close(); return; }
-        busy = true; go.Enabled = false; desk.Enabled = false; text = "Installing";
+        if (done) { Process.Start(new ProcessStartInfo(Setup.Exe(dir), cable.Checked ? "--add-cable" : "") { UseShellExecute = true }); Close(); return; }
+        busy = true; go.Enabled = false; desk.Enabled = false; cable.Enabled = false; text = "Installing";
         bool link = desk.Checked;
         new Thread(() => {
             string error = null;
