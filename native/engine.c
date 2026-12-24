@@ -63,7 +63,7 @@ static inline int silent(const float *x) {
     X(routeA, 0, 0, 2) X(routeB, 0, 0, 2) X(routeC, 0, 0, 2) X(routeD, 0, 0, 2) X(routeE, 0, 0, 2) X(routeF, 0, 0, 2) X(routeR, 0, 0, 2) /* cable level, 1 = unchanged */ \
     X(hpf_on, 0, 0, 1) X(hpf, 80, 20, 400) \
     X(nr_on, 0, 0, 1) X(nr, 18, 0, 40) X(iso_on, 0, 0, 1) X(iso, 0.6, 0, 1) X(whis, 1, 0, 1) /* noise removal, or voice isolation with a neural network */ \
-    X(aec, 1, 0, 1) X(me, 0, 0, 1) /* mic only: take out what the speakers play, keep only the voice that was learned */ \
+    X(aec, 1, 0, 1) X(me, 0, 0, 1) X(room, 0, 0, 1) /* mic only: take out what the speakers play, keep only the voice that was learned, let some of the room through */ \
     X(gate_on, 0, 0, 1) X(gate_thr, -45, -80, 0) X(gate_range, 40, 0, 80) X(gate_att, 2, 0.1, 50) X(gate_hold, 120, 0, 1000) X(gate_rel, 150, 10, 1000) \
     X(eq_on, 0, 0, 1) \
     X(eq1f, 100, 20, 20000) X(eq1g, 0, -18, 18) X(eq1q, 0.7, 0.2, 10) \
@@ -641,7 +641,7 @@ static void strip_process(int idx, float *x) {
         else { if (cl && !(s->chain & 49)) clean_fresh(CL); s->chain = want; s->dip = 0; swap = 1; }
     }
     if (cl && s->chain & 49) {
-        CleanSet q = {s->chain & 16 ? 1.f : 0, s->chain & 1 ? 1.f : 0, p[S_iso], p[S_whis], s->chain & 32 ? 1.f : 0};
+        CleanSet q = {s->chain & 16 ? 1.f : 0, s->chain & 1 ? 1.f : 0, p[S_iso], p[S_whis], s->chain & 32 ? 1.f : 0, p[S_room]};
         clean_block(CL, x, spk, BLK, &q, offline);
         if (s->chain & 2) nr_process(&s->nr, x, p[S_nr]);
     } else if (s->chain & 1) iso_process(&s->iso, ISO[idx], x, p[S_iso], p[S_whis]);
@@ -1716,8 +1716,8 @@ API int osp_learned(float *voice) { const float *x = NULL; int n = CL ? clean_he
 API int osp_learn(const float *x, int n, float *voice) { return clean_learn(folder(), x, n, voice); }
 API void osp_clean_stat(float *o) { memset(o, 0, sizeof(float) * 8); if (CL) clean_stat(CL, o); }
 /* the cleaner alone, for tests: mono mic and speakers in, mono out */
-API int osp_clean_test(const float *mic, const float *ref, float *out, int n, float aec, float iso, float strict, float whis, float me) {
-    CleanSet s = {aec, iso, strict, whis, me}; float x[BLK * 2];
+API int osp_clean_test(const float *mic, const float *ref, float *out, int n, float aec, float iso, float strict, float whis, float me, float room) {
+    CleanSet s = {aec, iso, strict, whis, me, room}; float x[BLK * 2];
     if (run || !CL) return -1;
     for (int i = 0; i + BLK <= n; i += BLK) {
         for (int k = 0; k < BLK; k++) x[k * 2] = x[k * 2 + 1] = mic[i + k];

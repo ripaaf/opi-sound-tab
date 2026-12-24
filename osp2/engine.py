@@ -52,7 +52,7 @@ def load_dll():
         'osp_open': (i, [i, i, i, i, C.c_double, C.c_double, C.c_void_p]), 'osp_close': (i, [i, i]), 'osp_feed': (i, [i, i]), 'osp_open_app': (i, [i, C.c_ulong, i]), 'osp_format': (i, [i, C.c_wchar_p, i, i, C.POINTER(i)]), 'osp_rename': (i, [i, C.c_wchar_p, C.c_wchar_p, C.c_wchar_p, i]), 'osp_default': (i, [i, C.c_wchar_p, i]), 'osp_frame': (i, [C.c_void_p]), 'osp_window': (i, [C.c_void_p, i]), 'osp_users': (i, [i, C.c_wchar_p, C.POINTER(C.c_ulong), i]), 'osp_volume': (i, [i, C.c_wchar_p, C.POINTER(i)]), 'osp_guard': (i, [C.c_wchar_p]), 'osp_kept_out': (i, []), 'osp_sessions': (i, [C.POINTER(C.c_ulong), i]),
         'osp_dev_stat': (None, [i, i, C.POINTER(C.c_double)]),
         'osp_test': (i, [FP] * 5 + [i]),
-        'osp_hear': (i, [i, C.c_wchar_p]), 'osp_me': (None, [FP]), 'osp_listen': (None, [i]), 'osp_heard': (i, []), 'osp_learned': (i, [FP]), 'osp_learn': (i, [FP, i, FP]), 'osp_clean_stat': (None, [FP]), 'osp_clean_test': (i, [FP, FP, FP, i, f, f, f, f, f]),
+        'osp_hear': (i, [i, C.c_wchar_p]), 'osp_me': (None, [FP]), 'osp_listen': (None, [i]), 'osp_heard': (i, []), 'osp_learned': (i, [FP]), 'osp_learn': (i, [FP, i, FP]), 'osp_clean_stat': (None, [FP]), 'osp_clean_test': (i, [FP, FP, FP, i, f, f, f, f, f, f]),
         'osp_meters': (i, [FP]), 'osp_spectrum': (None, [i, FP, i]),
     }
     for name, (res, args) in sigs.items():

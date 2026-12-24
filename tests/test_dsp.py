@@ -229,13 +229,13 @@ def voice_isolation():
     return f'keyboard {left[0]} dB, fan {left[1]} dB, voice {keep:+.1f} dB, delay {d / 48:.0f} ms'
 
 
-def cleaner(mic, ref=None, aec=1, iso=1, me=0):
+def cleaner(mic, ref=None, aec=1, iso=1, me=0, strict=.6, whis=1, room=0):
     """Only the microphone's cleaner, mono."""
     e = Engine(start=False)
     n = len(mic) // 128 * 128
     m, r, o = (np.ascontiguousarray(q[:n], np.float32) for q in (mic, np.zeros(n) if ref is None else ref, np.zeros(n)))
     P = lambda q: q.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
-    assert e.dll.osp_clean_test(P(m), P(r), P(o), n, aec, iso, .6, 1, me) == 0
+    assert e.dll.osp_clean_test(P(m), P(r), P(o), n, aec, iso, strict, whis, me, room) == 0
     return o
 
 
@@ -290,6 +290,42 @@ def only_my_voice():
     e.dll.osp_me(None)
     assert away - first < -15 and abs(back - first) < 3 and db(plain[int(5.5 * SR):]) - away > 12, (first, away, back)
     return f'someone else {away - first:+.0f} dB, you {back - first:+.1f} dB afterwards'
+
+
+@test
+def same_voice_after_bangs():
+    """Loud knocks before a sentence must not change it, and they must not pass as whispers."""
+    rng, own = np.random.default_rng(6), talk()[:, 0]
+    own = own / own.std() * .04
+    n = np.arange(9000)
+    bang = sum(g * np.exp(-n / d) * np.sin(2 * np.pi * f * n / SR) for f, d, g in ((640, 1400, .6), (1730, 900, .8), (3900, 500, .7), (6100, 300, .5))) + np.exp(-n / 120) * rng.normal(0, 1, 9000)
+    knocks = np.zeros(SR * 6)
+    for t in np.arange(.2, 5.6, .31):
+        knocks[int(t * SR):int(t * SR) + 9000] += bang * rng.uniform(1, 4)
+    quiet = rng.normal(0, 3e-4, SR * 3)
+    x = np.r_[quiet, own, quiet, knocks, quiet, own, quiet]
+    y, a, b = cleaner(x), SR * 3, SR * 3 * 3 + len(own) + len(knocks)
+    k = slice(a + len(own) + SR * 3 + 4000, a + len(own) + SR * 3 + len(knocks))
+    level = lambda q: np.array([db(q[i:i + 960]) for i in range(0, len(q) - 960, 960)])
+    p, q = level(y[a + 3360:a + 3360 + len(own)]), level(y[b + 3360:b + 3360 + len(own)])
+    loud = p > p.max() - 25
+    off, left = float(np.abs(p[loud] - q[loud]).mean()), db(y[k]) - db(x[k])
+    assert off < 2 and left < -30, (off, left)
+    return f'the sentence differs by {off:.1f} dB, knocks {left:.0f} dB'
+
+
+@test
+def headphones_change_nothing():
+    """Sound in the headphones that the mic does not hear must leave the voice alone, also without voice isolation."""
+    own, song = talk()[:, 0], other()
+    own = np.resize(own / own.std() * .04, SR * 10)
+    song = np.resize(song / song.std() * .1, SR * 10)
+    out = []
+    for iso in (0, 1):
+        with_, without = cleaner(own, song, iso=iso), cleaner(own, None, iso=iso)
+        out.append(db(with_[SR * 3:] - without[SR * 3:]) - db(without[SR * 3:]))
+    assert max(out) < -18, out
+    return f'difference {out[0]:.0f} dB plain, {out[1]:.0f} dB with voice isolation'
 
 
 @test

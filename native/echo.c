@@ -16,6 +16,9 @@
 #define KHALF 1.f
 #define KQ 1.f
 #endif
+#ifndef REAL
+#define REAL 0.45f
+#endif
 #define SLOTS 16 /* quarters of a second */
 #define NB 24 /* bands in which the left-over echo is learned */
 struct Echo {
@@ -27,7 +30,8 @@ struct Echo {
     float lo[NB][SLOTS], ce[NB], cy[NB], leak[NB], cur[NB], mn[NB][8], firm[NB], tail[ECF], pg[ECF];
     float me[4], cx[ECH], cc[ECH], ms;
     float er, near, gone, loud;
-    int pos, t, d0, votes, want, quiet, worse;
+    int pos, t, d0, votes, want, quiet, worse, real;
+    float mb, mm, bb, use;
 };
 static kiss_fft_state *K;
 static int edge[NB + 1];
@@ -78,7 +82,7 @@ Echo *echo_new(void) {
 void echo_free(Echo *e) { free(e); }
 float echo_near(const Echo *e) { return e->near; }
 float echo_gone(const Echo *e) { return e->gone; }
-int echo_playing(const Echo *e) { return e->loud > 1e-6f; }
+int echo_playing(const Echo *e) { return e->loud > 1e-6f && e->real > 0; }
 int echo_delay(const Echo *e) { return e->d0; }
 
 /* Slow speakers: compare how the loudness of both moves, for every delay up to 0.8 s */
@@ -136,7 +140,7 @@ void echo_run(Echo *e, const float *mic, const float *ref, float *out, float *ga
             memmove(e->eh, e->eh + ECB, sizeof(float) * ECB); memcpy(e->eh + ECB, out, sizeof(float) * ECB);
             memmove(e->yh, e->yh + ECB, sizeof(float) * ECB); memset(e->yh + ECB, 0, sizeof(float) * ECB);
             for (int k = 0; k < ECF; k++) { gain[k] = e->pg[k] += 0.4f * (1 - e->pg[k]); e->tail[k] = 0; }
-            e->near = 1; e->gone *= 0.9f;
+            e->near = 1; e->gone *= 0.9f; e->use = 0;
             return;
         }
     } else e->quiet = 0;
@@ -155,7 +159,16 @@ void echo_run(Echo *e, const float *mic, const float *ref, float *out, float *ga
     for (int i = 0; i < ECB; i++) { out[i] = mic[i] - b[ECB + i]; em += mic[i] * mic[i]; ee += out[i] * out[i]; }
     float raw[ECB]; memcpy(raw, out, sizeof raw); /* what the filter learns from */
     if (ee > 2 * em && em > 1e-6f * ECB) e->worse++; else if (ee < em) e->worse = 0;
-    if (ee > em) { memcpy(out, mic, sizeof(float) * ECB); ee = em; }
+    /* Is there an echo at all? With headphones there is none, and then nothing may be touched. The echo that the filter expects has to look like the microphone. */
+    float mb = 0, bb = 1e-9f;
+    for (int i = 0; i < ECB; i++) { mb += mic[i] * b[ECB + i]; bb += b[ECB + i] * b[ECB + i]; }
+    e->mb += 0.03f * (mb - e->mb); e->mm += 0.03f * (em - e->mm); e->bb += 0.03f * (bb - e->bb);
+    if (e->mb > REAL * sqrtf(e->mm * e->bb)) e->real = 400; /* 4 s */
+    else if (e->real > 0 && lx > 1e-6f) e->real--;
+    float use = e->real && ee <= em ? 1 : 0, u = e->use; /* changes are faded, a jump every 10 ms would buzz */
+    for (int i = 0; i < ECB; i++) { u += (use - e->use) / ECB; out[i] = mic[i] + u * (out[i] - mic[i]); }
+    e->use = use;
+    ee = 1e-9f; for (int i = 0; i < ECB; i++) ee += out[i] * out[i];
     if (e->worse > 15) { /* it keeps making things worse: the room has changed. Start over, but not from nothing */
         e->worse = 0;
         for (int p = 0; p < ECP; p++) for (int k = 0; k < ECF; k++) { e->W[p][k].re *= 0.3f; e->W[p][k].im *= 0.3f; if (e->C[p][k] < 0.05f) e->C[p][k] = 0.05f; }
@@ -225,6 +238,11 @@ void echo_run(Echo *e, const float *mic, const float *ref, float *out, float *ga
             float o = e->pg[k]; o += (g > o ? 0.6f : 0.75f) * (g - o); e->pg[k] = o;
             gain[k] = o * o > 0.001f ? o : 0.03f;
         }
+    }
+    if (!e->real) { /* leave the sound alone */
+        for (int k = 0; k < ECF; k++) gain[k] = e->pg[k] += 0.4f * (1 - e->pg[k]);
+        e->near += 0.3f * (1 - e->near); e->gone *= 0.95f; e->er *= 0.95f;
+        return;
     }
     float near = te / (tr + 1e-9f); near = near < 1.5f ? 0 : near > 6 ? 1 : (near - 1.5f) / 4.5f;
     e->near += (near > e->near ? 0.5f : 0.12f) * (near - e->near);

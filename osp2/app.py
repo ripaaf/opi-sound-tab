@@ -71,6 +71,8 @@ class App:
         if not s.get('strips'):  # new users start with a clean, tidy mic instead of a raw one
             s['strips'], s['tone'] = {'mic': {**START['mic'], **TONES['isolation']['p']}}, 'isolation'
             s['globals'] = {'tap0': TAP_REC}
+        if s.get('tone') == 'natural' and 'room' not in (s['strips'].get('mic') or {}):  # until 3.2.0 it used the simple noise removal
+            s['strips'].setdefault('mic', {}).update({k: TONES['natural']['p'][k] for k in ('iso_on', 'iso', 'room', 'nr_on', 'gate_on')})
         if s.get('tone') == 'raw':  # exactly what the mic hears
             s['strips'].setdefault('mic', {}).setdefault('aec', 0)
         for n in STRIPS:

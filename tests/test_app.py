@@ -146,7 +146,7 @@ def upgraded(tone, **mic_):  # settings from version 2.5
     s['strips']['mic'].update({'trim': 6.9, 'nr': 24, 'nr_on': 1, 'eq1g': 0, 'eq2f': 260, 'eq2g': -1.5, 'eq3g': 0, 'eq4g': 0, 'eq5f': 4500, 'eq5g': 1.5, 'eq6f': 11000, 'eq6g': 1.5, 'ds': .35, 'comp_thr': -20, 'comp_ratio': 2.2, 'comp_make': 3, **mic_})
     u._isolate(); u._push_all(); return u
 u = upgraded('natural'); assert u.state()['tone'] == 'isolation' and mic(u)['iso_on'] == 1 and mic(u)['trim'] == 6.9 and not mic(u)['nr_on'] and mic(u)['eq6g'] == 2
-u.set_tone('natural'); u._isolate(); assert u.state()['tone'] == 'natural' and not mic(u)['iso_on']  # only once
+u.set_tone('natural'); u._isolate(); assert u.state()['tone'] == 'natural' and mic(u)['room'] == .16 and mic(u)['iso'] == 0  # only once
 u = upgraded('natural', eq2g=-9); assert mic(u)['iso_on'] == 1 and mic(u)['eq2g'] == -9  # own changes stay
 u = upgraded('broadcast'); assert u.state()['tone'] == 'broadcast' and not mic(u)['iso_on']
 print('ok   every mic sound and voice sets what it promises, voice isolation is the standard, old settings move over once')

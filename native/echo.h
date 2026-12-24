@@ -17,7 +17,7 @@ void echo_run(Echo *e, const float *mic, const float *ref, float *out, float *ga
 /* 0: only echo or nothing, 1: somebody talks here. And how much louder the echo was, in dB. */
 float echo_near(const Echo *e);
 float echo_gone(const Echo *e);
-int echo_playing(const Echo *e); /* the speakers made a sound in the last moments */
+int echo_playing(const Echo *e); /* the speakers make a sound, and the microphone really hears it */
 int echo_delay(const Echo *e); /* in blocks */
 /* real spectra of 960 numbers, two at a time */
 void ec_fft2(const float *a, const float *b, Ec *A, Ec *B);

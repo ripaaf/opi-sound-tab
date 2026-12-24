@@ -11,10 +11,25 @@
 float rnnoise_process_whisper(struct DenoiseState *st, float *out, const float *in, Whisper *wh);
 
 #define N (2 * CLH)
-#ifndef NAPS
-#define NAPS 100 /* 1 s */
-#endif
+#define NAPS 100    /* the large network sleeps after 1 s without a voice */
 #define MISS 6
+#ifndef KEEP
+#define KEEP 50     /* how far under your voice the end of a word may be, in dB */
+#define FALL 0.03f  /* how fast your loudness is forgotten, dB for each 10 ms */
+#define SOFTER 0.02f
+#endif
+#ifndef KMANY       /* whispers and knocks */
+#define KMANY 4     /* knocks in two seconds that rule a whisper out */
+#endif
+#ifndef KDROP
+#define KDROP 7     /* a knock is this much softer again (dB) */
+#define KWAIT 7     /* after so many moments of 10 ms */
+#define KHOLD 40    /* a whisper goes on for this long after it was last heard */
+#endif
+#ifndef AGREE
+#define AGREE 26    /* the large network has to let this much of a whisper through (dB) */
+#define AGLONG 100  /* at least once in so many moments */
+#endif
 #define RING 300 /* the second network remembers 3 s */
 #define LAY 6
 #define HEADS 4
@@ -35,11 +50,13 @@ struct Clean {
     float w1[N], w2[N];                 /* windows: of the voice network, of the second one */
     float a[N], o[N], b[N], q[N];       /* newest 20 ms and overlap, for both */
     float light[4][CLH]; int at;        /* what RNNoise made, waiting for the slower network */
-    float mix, open;
+    float mix, dry[4][CLH], dov[CLH]; int dat;  /* what the mic hears, waiting for the slower network */
+    float hush, before; int hits[2], opened, near_wh, pend, agree, spoilt, calm_for; float base; float hit, netdb, was[5]; /* knocks in this and the last second */
     float pg[161], ph, own;
     Whisper wh;
     float g, tg, lvl, vad, soft, lift, talk; int hold, lone, sure;
     Ec miss[MISS][ECF]; int mi, still, asleep; float net_ms;
+    float gm[MISS], gs[5]; int quiet, young;   /* how far loud moments were turned down for the network. Moments without a voice, and since its memory was cleared */
     /* thread */
     Job job[4];
     float out[RINGOUT];
@@ -170,8 +187,10 @@ void clean_hop(Clean *c, const float *mic, const float *ref, float *out, const C
     int iso = s->iso > 0.5f, me = s->me > 0.5f && c->known && c->me, full = c->voice && !c->slow;
     if (c->fresh) {
         c->fresh = 0;
-        memset(c->a, 0, sizeof c->a); memset(c->o, 0, sizeof c->o); memset(c->b, 0, sizeof c->b); memset(c->q, 0, sizeof c->q); memset(c->light, 0, sizeof c->light);
+        memset(c->a, 0, sizeof c->a); memset(c->o, 0, sizeof c->o); memset(c->b, 0, sizeof c->b); memset(c->q, 0, sizeof c->q); memset(c->light, 0, sizeof c->light); memset(c->dry, 0, sizeof c->dry); memset(c->dov, 0, sizeof c->dov);
         if (c->voice) memcpy(c->si, c->init, sizeof(float) * c->ns);
+        for (int i = 0; i < 5; i++) c->gs[i] = 1;
+        c->quiet = c->young = 0;
         if (c->me) person_clear(c->me);
         c->g = c->tg = 0; c->hold = 0; c->own = 0;
     }
@@ -192,43 +211,80 @@ void clean_hop(Clean *c, const float *mic, const float *ref, float *out, const C
         ec_ifft2(X, NULL, t, NULL);
         for (int i = 0; i < CLH; i++) { out[i] = c->o[i] + t[i] * c->w1[i]; c->o[i] = t[i + CLH] * c->w1[i + CLH]; }
         float g1 = 0.1f + 0.9f * c->talk;
-        for (int i = 0; i < CLH; i++) { c->g += 0.004f * (g1 - c->g); out[i] *= c->g; }
+        for (int i = 0; i < CLH; i++) { c->g += (g1 > c->g ? 0.004f : 0.0003f) * (g1 - c->g); out[i] *= c->g; }
         return;
     }
+    float *room = c->dry[c->dat]; /* the same moment as what the large network is about to give: 40 ms ago */
+    c->dat = (c->dat + 1) % 4;
+    float real[CLH]; memcpy(real, room, sizeof real);
+    if (s->room > 0.001f) {
+        ec_ifft2(X, NULL, t, NULL);
+        for (int i = 0; i < CLH; i++) { room[i] = c->dov[i] + t[i] * c->w1[i]; c->dov[i] = t[i + CLH] * c->w1[i + CLH]; }
+    }
+    /* knocks: far louder than the moment before. Several in a row are no whisper, whatever they sound like */
+    float top = 1e-6f, pw = 1e-9f;
+    for (int i = 0; i < CLH; i++) { float v = fabsf(e[i]); if (v > top) top = v; pw += v * v; }
+    pw = 10 * log10f(pw / CLH);
+    if (c->pend > 0 && --c->pend == 0 && pw < c->hit - KDROP) c->hits[0]++; /* over again a moment later: it was one */
+    if (!c->pend && 20 * log10f(top) > c->before + 20 && top > 0.004f) { c->pend = KWAIT; c->hit = pw; }
+    c->before += (pw > c->before ? 0.1f : 0.4f) * (pw - c->before);
+    if (++c->opened % 100 == 0) { c->hits[1] = c->hits[0]; c->hits[0] = 0; }
     /* RNNoise is quick and small. It says whether this is a voice, 30 ms before the large network's sound is ready, and it takes over for whispers and on slow computers. */
     float r[CLH], lo[CLH], ee = 0;
     float strict = s->strict;
     for (int i = 0; i < CLH; i++) lo[i] = e[i] * 32768.f;
-    c->wh.amt = s->whis; c->wh.lvl = fmaxf(c->lvl - 38 + 16 * strict, -62);
+    int knocks = !c->agree || c->hits[0] + c->hits[1] >= KMANY;
+    c->hush = knocks || pw > -16 ? 25 : c->hush > 0 ? c->hush - 1 : 0; /* and nobody whispers that loud */
+    c->wh.amt = c->hush > 0 ? 0 : s->whis; c->wh.lvl = fmaxf(c->lvl - 38 + 16 * strict, -62);
     c->vad = rnnoise_process_whisper(c->rn, r, lo, &c->wh);
     for (int i = 0; i < CLH; i++) { r[i] *= 1.f / 32768.f; ee += r[i] * r[i]; }
     ee = 10 * log10f(ee / CLH + 1e-10f) + 12 * log10f(kept / all);
     /* Nobody has talked for a while: the large network sleeps, which saves most of the work. It wakes at the first hint of a voice, 30 ms before that is needed, and first looks at what it missed. */
+    float peak = 1e-6f; for (int i = 0; i < N; i++) { float v = fabsf(c->a[i]); if (v > peak) peak = v; }
+    c->gm[c->mi] = peak > 0.7f ? 0.7f / peak : 1; /* a shout or a bang beyond full scale would confuse it */
     Ec *miss = c->miss[c->mi]; memcpy(miss, X, sizeof X); c->mi = (c->mi + 1) % MISS;
     int hint = c->vad > 0.08f || c->hold > 0 || c->wh.open || c->wh.run > 3;
     c->still = hint ? 0 : c->still + 1;
-    if (full && c->still < NAPS) {
+    if (full && (c->still < NAPS || c->young < NAPS)) {
         int back = c->asleep ? (int)fminf(MISS - 1, 3.5f / (c->net_ms + 0.05f)) : 0;
         c->asleep = 0;
         for (int b = back; b >= 0; b--) {
-            const Ec *x = c->miss[(c->mi + 2 * MISS - 1 - b) % MISS]; LARGE_INTEGER t0, t1, f;
+            int w = (c->mi + 2 * MISS - 1 - b) % MISS;
+            const Ec *x = c->miss[w]; float g = c->gm[w]; LARGE_INTEGER t0, t1, f;
+            memmove(c->gs, c->gs + 1, sizeof(float) * 4); c->gs[4] = g;
             QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
-            for (int k = 0; k <= CLH; k++) { c->sp[2 * k] = x[k].re; c->sp[2 * k + 1] = x[k].im; }
+            for (int k = 0; k <= CLH; k++) { c->sp[2 * k] = x[k].re * g; c->sp[2 * k + 1] = x[k].im * g; }
             net_run(c->voice, 1);
             memcpy(c->si, c->so, sizeof(float) * c->ns);
             QueryPerformanceCounter(&t1); c->net_ms += 0.05f * ((float)((t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart) - c->net_ms);
         }
-        for (int k = 0; k <= CLH; k++) { X[k].re = c->se[2 * k]; X[k].im = c->se[2 * k + 1]; }
+        float back_up = c->gs[0] > 0.01f ? 1 / c->gs[0] : 1, got = 1e-9f; /* what comes out belongs to the moment 4 steps ago */
+        for (int k = 0; k <= CLH; k++) { X[k].re = c->se[2 * k] * back_up; X[k].im = c->se[2 * k + 1] * back_up; }
         ec_ifft2(X, NULL, t, NULL);
-    } else { memset(t, 0, sizeof t); c->asleep = full; }
+        /* It remembers how loud you were, and takes whoever is much softer for somebody far away. That also hits you, after a shout or a bang.
+         * So whenever nobody has talked for a moment it starts afresh, and gets to know the room again before it sleeps. */
+        for (int i = 0; i < N; i++) got += t[i] * t[i];
+        c->netdb = 10 * log10f(got / N);
+        /* the large network lets parts of a whisper through, and nothing of a knock or a hiss. So it has to agree now and then */
+        memmove(c->was, c->was + 1, sizeof(float) * 4); c->was[4] = pw;
+        if (c->netdb > c->was[0] - AGREE && c->netdb > -62 && c->vad < 0.7f) c->agree = AGLONG; else if (c->agree > 0) c->agree--;
+        c->quiet = c->netdb > -60 ? 0 : c->quiet + 1;
+        if (c->young < 100000) c->young++;
+        /* a bang in between spoils it again, so then once more when the bangs are over */
+        c->base = pw < c->base ? pw : c->base + 0.02f;
+        if (pw > c->base + 15) { c->spoilt = 1; c->calm_for = 0; } else c->calm_for++;
+        if (c->quiet == 120 || (c->quiet > 120 && c->spoilt && c->calm_for == 40)) { memcpy(c->si, c->init, sizeof(float) * c->ns); c->young = 0; c->spoilt = 0; }
+    } else { memset(t, 0, sizeof t); c->asleep = full; c->netdb = -100; }
     for (int i = 0; i < CLH; i++) { y[i] = c->o[i] + t[i] * c->w1[i]; c->o[i] = t[i + CLH] * c->w1[i + CLH]; }
 
     float *old = c->light[c->at]; /* 30 ms ago */
     c->at = (c->at + 1) % 3;
-    float want = !full ? 1 : c->wh.whispering ? 1 : 0;
+    c->near_wh = c->hush > 0 ? 0 : c->wh.open ? KHOLD : c->near_wh > 0 ? c->near_wh - 1 : 0;
+    float want = !full || c->near_wh ? 1 : 0;
     for (int i = 0; i < CLH; i++) { c->mix += 0.002f * (want - c->mix); y[i] += c->mix * (old[i] - y[i]); }
     memcpy(old, r, sizeof r);
 
+    if (s->room > 0.001f) for (int i = 0; i < CLH; i++) y[i] += s->room * (real[i] - y[i]);
     if (c->listen && c->vad > 0.5f && ee > -60 && c->talk > 0.7f && c->nheard + CLH <= MOST) { memcpy(c->heard + c->nheard, y, sizeof y); c->nheard += CLH; }
     if (me && !c->asleep) only_me(c, y);
     else if (me) for (int i = 0; i < CLH; i++) { y[i] = c->q[i]; c->q[i] = 0; c->b[i] = c->b[i + CLH]; c->b[i + CLH] = 0; }
@@ -238,11 +294,17 @@ void clean_hop(Clean *c, const float *mic, const float *ref, float *out, const C
         c->lone = c->talk < 0.25f ? c->lone + 1 : 0;
         int echo = c->lone > (c->hold > 0 ? 15 : 4); /* once you talk it stays open for the short moments in which the speakers are louder */
         int play = s->aec > 0.5f && echo_playing(c->ec);
-        if (c->vad > 0.6f && ee > c->lvl && !echo && (!play || c->talk > 0.8f)) c->lvl += (play ? 0.03f : 0.2f) * (ee - c->lvl); /* while something plays, only what is surely you counts */
-        else if (c->lvl > -75) c->lvl -= 0.006f;
+        float ny = 1e-10f; for (int i = 0; i < CLH; i++) ny += y[i] * y[i];
+        ny = 10 * log10f(ny / CLH);
+        float heard = full ? fminf(ee, c->netdb) : ee; /* a bang is loud for the small network, but nothing for the large one */
+        if (c->vad > 0.6f && heard > c->lvl && !echo && (!play || c->talk > 0.8f)) c->lvl += (play ? 0.03f : 0.12f) * (heard - c->lvl); /* while something plays, only what is surely you counts */
+        else if (c->vad > 0.6f && heard > c->lvl - 30 && heard > -60 && !echo) c->lvl += SOFTER * (heard - c->lvl); /* you talk more softly now */
+        else if (c->lvl > -75) c->lvl -= c->lvl > -30 ? FALL : 0.006f; /* a shout is soon forgotten */
         float lim = c->lvl - 34 + 22 * strict; /* loud enough to be you. Once open, soft word endings may be 18 dB quieter */
         if (play) lim = fmaxf(lim + 7, -46);
-        int voice = c->hold > 0 ? c->vad > 0.15f + 0.3f * strict && ee > lim - 18 : c->vad > 0.3f + 0.35f * strict && ee > lim && c->talk > 0.5f;
+        /* Open it stays as long as the network still gives you something: the end of a word is soft, and the network has thrown out all that is no voice */
+        int voice = c->hold > 0 ? (c->vad > 0.15f + 0.3f * strict && ee > lim - 18) || (full && ny > c->lvl - KEEP + 18 * strict) : c->vad > 0.3f + 0.35f * strict && ee > lim && c->talk > 0.5f;
+        if (!voice && full && !c->hold && c->vad > 0.2f && ny > lim + 4 && c->talk > 0.5f) voice = 1; /* a soft start that the small network missed */
         if (play && !c->hold) { c->sure = voice ? c->sure + 1 : 0; if (c->sure < 3) voice = 0; } /* the sound itself comes 30 ms later, so this waits without cutting anything */
         if (echo) voice = 0;
         if (voice) c->hold = 30 - (int)(12 * strict); else if (c->hold > 0) c->hold--;
@@ -257,7 +319,7 @@ void clean_hop(Clean *c, const float *mic, const float *ref, float *out, const C
         c->lift += (up > c->lift ? 0.05f : 0.3f) * (up - c->lift);
         c->tg = c->hold > 0 ? db2lin(c->lift) : db2lin(-90 * strict);
     } else c->tg = 1;
-    const float a = 1 - expf(-1.f / (4 * 48)), d = 1 - expf(-1.f / (45 * 48));
+    const float a = 1 - expf(-1.f / (4 * 48)), d = 1 - expf(-1.f / (90 * 48));
     for (int i = 0; i < CLH; i++) { c->g += (c->tg > c->g ? a : d) * (c->tg - c->g); out[i] = y[i] * c->g; }
 }
 
@@ -283,7 +345,7 @@ static DWORD WINAPI loop(void *u) {
     _mm_setcsr(_mm_getcsr() | 0x8040);
     if (!mm || !mm("Pro Audio", &ti)) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     { /* touch all of the memory once, so the first real piece is not late */
-        float z[CLH] = {0}, o[CLH]; CleanSet s = {0, 1, 0.6f, 0, 0};
+        float z[CLH] = {0}, o[CLH]; CleanSet s = {0, 1, 0.6f, 0, 0, 0};
         for (int i = 0; i < 5; i++) clean_hop(c, z, z, o, &s);
         c->fresh = 1; c->up = 1;
     }

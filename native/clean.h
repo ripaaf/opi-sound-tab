@@ -3,7 +3,7 @@
 #define OSP_CLEAN_H
 #include <wchar.h>
 #define CLH 480
-typedef struct { float aec, iso, strict, whis, me; } CleanSet; /* echo, voice isolation and how strict, keep whispers, only my voice */
+typedef struct { float aec, iso, strict, whis, me, room; } CleanSet; /* echo, voice isolation and how strict, keep whispers, only my voice, how much of the room stays */
 typedef struct Clean Clean;
 struct DenoiseState;
 Clean *clean_new(void *rnnoise, const wchar_t *folder); /* folder: where the .net files are. Works without them, with RNNoise alone. */

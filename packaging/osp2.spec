@@ -6,9 +6,9 @@ from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, 
 root = os.path.dirname(SPECPATH)
 qr_license = [(str(f.locate()), 'licenses/qrcode') for f in importlib.metadata.files('qrcode') if 'LICENSE' in f.name.upper()]
 one = os.environ.get('OSP2_ONEFILE') == '1'
-ver = VSVersionInfo(ffi=FixedFileInfo(filevers=(3, 2, 0, 0), prodvers=(3, 2, 0, 0)), kids=[
+ver = VSVersionInfo(ffi=FixedFileInfo(filevers=(3, 2, 1, 0), prodvers=(3, 2, 1, 0)), kids=[
     StringFileInfo([StringTable('040904B0', [StringStruct('FileDescription', 'OSP 2 soundboard'), StringStruct('ProductName', 'OSP 2'),
-                                             StringStruct('FileVersion', '3.2.0'), StringStruct('ProductVersion', '3.2.0')])]),
+                                             StringStruct('FileVersion', '3.2.1'), StringStruct('ProductVersion', '3.2.1')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])])
 a = Analysis([os.path.join(root, 'packaging', 'start.py')], pathex=[root],
              datas=[(os.path.join(root, 'osp2', 'ui'), 'osp2/ui'), (os.path.join(root, 'native', 'rnnoise', 'COPYING'), 'licenses/RNNoise'), (os.path.join(root, 'native', 'net', 'LICENSE'), 'licenses/networks'), (os.path.join(root, 'native', 'net', 'NOTICE.md'), 'licenses/networks'),
