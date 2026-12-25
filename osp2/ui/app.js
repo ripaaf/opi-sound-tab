@@ -1063,7 +1063,10 @@ const SCENES = {
   },
   candy(g, W, H, t) { /* translucent plastic bubbles */
     g.fillStyle = '#8a62d2'; g.fillRect(0, 0, W, H);
-    for (let i = 0; i < 16; i++) { const s = Math.sin(i * 12.900) * .5 + .5, u = Math.sin(i * 78.200) * .5 + .5, r = (26 + u * 90) * (1 + pulse * .12 * Math.sin(t * 6 + i)), x = s * W + Math.sin(t * .2 + i) * 30, y = H + r - ((t * (9 + u * 14) + i * 137) % (H + r * 2)); g.fillStyle = i % 3 ? 'rgba(255,150,90,.28)' : 'rgba(205,238,78,.26)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r * .8, 3.700, 4.600); g.stroke(); }
+    for (let i = 0; i < 16; i++) { /* the way up only depends on the size a bubble was born with: sound makes it glow and swell, never jump */
+      const s = Math.sin(i * 12.900) * .5 + .5, u = Math.sin(i * 78.200) * .5 + .5, b = 26 + u * 90, r = b * (1 + .025 * Math.sin(t * .9 + i) + pulse * .04), x = s * W + Math.sin(t * .2 + i) * 30, y = H + b * 1.200 - ((t * (9 + u * 14) + i * 137) % (H + b * 2.400));
+      g.fillStyle = i % 3 ? `rgba(255,150,90,${.28 + pulse * .14})` : `rgba(205,238,78,${.26 + pulse * .14})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r * .8, 3.700, 4.600); g.stroke();
+    }
   },
   ocean(g, W, H, t, mini) { /* far below the light: marine snow, glowing jellyfish, and now and then a lantern fish */
     let G = g.createLinearGradient(0, 0, 0, H); G.addColorStop(0, '#0c4358'); G.addColorStop(.35, '#06222f'); G.addColorStop(1, '#020a10'); g.fillStyle = G; g.fillRect(0, 0, W, H);
@@ -1128,7 +1131,7 @@ let ambLast = 0, sceneT = 10, pulse = 0, holes = null; /* pulse: how loud it is.
 function drawAmbient(now) {
   if (amb === S.theme && (calm() || now - ambLast < (away() ? 240 : 48))) return;
   if (!holes) holes = ['#deck', '#page', '#mixer'].map(q => $(q).getBoundingClientRect()).filter(r => r.width > 30 && r.height > 30);
-  sceneT += Math.min(.3, (now - ambLast) / 1000) * (1 + pulse * 1.800); ambLast = now; amb = S.theme;
+  sceneT += Math.min(.3, (now - ambLast) / 1000) * (1 + pulse * (S.theme === 'candy' ? .25 : 1.800)); ambLast = now; amb = S.theme;
   const c = $('#ambient'), g = c.getContext('2d', { alpha: false }); if (c.width !== innerWidth || c.height !== innerHeight) { c.width = innerWidth; c.height = innerHeight; }
   g.save(); g.beginPath(); g.rect(0, 0, c.width, c.height); for (const r of holes) g.rect(r.x + 9, r.y + 9, r.width - 18, r.height - 18); g.clip('evenodd'); /* what is behind the panels is not drawn */
   SCENES[S.theme](g, c.width, c.height, sceneT); g.restore();
