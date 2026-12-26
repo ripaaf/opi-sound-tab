@@ -401,7 +401,7 @@ void clean_block(Clean *c, float *x, const float *ref, int n, const CleanSet *s,
         }
         return;
     }
-    if (++c->calm > 375 * 30 && c->blocks > 3 && c->blocks * 2.67f > c->ms * 1.6f + 5.3f) { c->blocks--; c->calm = 0; }
+    if (!wait && ++c->calm > 375 * 30 && c->blocks > 3 && c->blocks * 2.67f > c->ms * 1.6f + 5.3f) { c->blocks--; c->calm = 0; }
     for (int i = 0; i < n; i++) x[i * 2] = x[i * 2 + 1] = c->out[(at + i) % RINGOUT];
 }
 void clean_stat(const Clean *c, float *o) {

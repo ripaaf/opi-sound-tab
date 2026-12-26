@@ -751,7 +751,7 @@ function addCable(back) {
   const show = (t, body, ...btns) => { box.replaceChildren(h('h2', {}, t), ...body, by()); fill(foot, h('.sp'), ...btns); };
   const step = (n, t, d) => h('li', {}, h('b', {}, t), h('span', {}, d));
   const start = () => act(async () => {
-    const wait = (t, ...p) => show(t, [h('p', {}, ...p), h('.busy', {}, h('i'))], btn('Close', leave));
+    const wait = (t, ...p) => show(t, [h('p', {}, ...p), h('.working', {}, h('i'))], btn('Close', leave));
     wait('Getting the cable', 'OSP downloads VB-CABLE from vb-audio.com, about 1.3 MB.');
     try { await api('get_cable'); } catch (e) { intro(); throw e; }
     if (!box.isConnected) return;

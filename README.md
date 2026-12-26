@@ -4,6 +4,17 @@
 
 [Download](https://github.com/ripaaf/opi-sound-tab/releases/latest) · [Code signing policy](#code-signing-policy) · [Privacy policy](#privacy-policy) · [Licences](THIRD_PARTY.md)
 
+![Pads: a page of sound pads with hotkeys, the display on top and the mixer on the right](docs/pads.webp)
+
+| Voice | Cables |
+| --- | --- |
+| ![Voice: ready-made microphone sounds, only my voice, and the voice changer](docs/voice.webp) | ![Cables: microphone, game, music and pads plugged into headphones, stream and recording](docs/cables.webp) |
+| Cleans up your microphone and changes your voice | Drag cables to choose who hears what |
+
+**Eight looks:** MiniDisc, Liminal, Y2K Candy, Carnival, Midnight, Deep Ocean, Event Horizon and Velvet Noir.
+
+![The eight looks side by side](docs/looks.webp)
+
 ---
 
 Soundboard, voice studio, dan mixer untuk Windows 10/11.
@@ -91,7 +102,7 @@ Semua sample rate (8 kHz sampai 768 kHz), semua kedalaman bit, dan mono sampai 7
 
 ## Buka otomatis saat Windows menyala
 
-Nyala dari awal, kecuali kamu menghapus centangnya di installer. Matikan di **Setup > Start with Windows**, dan OSP tidak akan menyalakannya lagi sendiri. Dengan **Start near the clock**, OSP langsung bersembunyi di dekat jam tanpa menutupi layar, dan hotkey langsung jalan. Kalau file portable dipindah, buka OSP sekali dari tempat barunya supaya alamatnya ikut diperbarui. Bisa juga dimatikan dari **Settings > Apps > Startup** di Windows.
+Nyala dari awal, kecuali kamu menghapus centangnya di installer. Matikan di **Setup > Start with Windows**, dan OSP tidak akan menyalakannya lagi sendiri. Dengan **Start near the clock**, OSP langsung bersembunyi di dekat jam tanpa menutupi layar, dan hotkey langsung jalan. Kalau file portable dipindah, atau Windows masih membuka salinan OSP yang lama, buka OSP yang baru sekali. Mulai saat itu Windows membuka yang baru. Bisa juga dimatikan dari **Settings > Apps > Startup** di Windows.
 
 ## Tetap jalan saat jendela ditutup
 
