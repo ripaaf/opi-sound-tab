@@ -1,6 +1,6 @@
 # OSP 2 (OpiSoundTab)
 
-**OSP 2 is a free, open source soundboard, voice studio and mixer for Windows 10 and 11.** Play sounds with hotkeys in calls, streams and games, clean up your microphone (noise, echo, other voices), change your voice, route sound between programs with drag-and-drop cables, and record all of it. Everything runs on your own computer. The app is in English, this guide is in Indonesian.
+**OSP 2 is a free, open source soundboard, voice studio and mixer for Windows 10 and 11.** Play sounds with hotkeys in calls, streams and games, clean up your microphone (noise, echo, other voices), change your voice, route sound between programs with drag-and-drop cables, and record all of it. Everything runs on your own computer.
 
 [Download](https://github.com/ripaaf/opi-sound-tab/releases/latest) · [Code signing policy](#code-signing-policy) · [Privacy policy](#privacy-policy) · [Licences](THIRD_PARTY.md)
 
@@ -15,145 +15,146 @@
 
 ![The eight looks side by side](docs/looks.webp)
 
----
+## Install
 
-Soundboard, voice studio, dan mixer untuk Windows 10/11.
-
-## Pasang
-
-| File | Untuk |
+| File | What it is for |
 | --- | --- |
-| [OSP2-Setup.exe](https://github.com/ripaaf/opi-sound-tab/releases/latest) | Pasang sekali klik. Tidak perlu admin. Ada shortcut dan uninstaller. |
-| [OSP2-Portable.exe](https://github.com/ripaaf/opi-sound-tab/releases/latest) | Satu file, langsung jalan tanpa dipasang. |
+| [OSP2-Setup.exe](https://github.com/ripaaf/opi-sound-tab/releases/latest) | Installs with one click. No admin rights needed. Comes with a shortcut and an uninstaller. |
+| [OSP2-Portable.exe](https://github.com/ripaaf/opi-sound-tab/releases/latest) | One file that runs right away, without installing. |
 
-File ini belum ditandatangani, jadi di komputer lain Windows bisa menampilkan "Windows protected your PC". Pilih **More info**, lalu **Run anyway**.
+The files are not signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
 
-Saat pertama dibuka, OSP mengatur headphone, mic, dan kabel virtual langkah demi langkah. Suara dan hotkey dari versi 1 (`~/.py_soundboard`) disalin otomatis, dan folder lamanya tidak diubah.
+The first time it opens, OSP sets up your headphones, microphone and virtual cable step by step. Sounds and hotkeys from version 1 (`~/.py_soundboard`) are copied over by themselves, and the old folder stays as it was.
 
-## Supaya orang lain bisa dengar
+## Let other people hear it
 
-1. Di OSP: **Cables > Add a virtual cable > Open setup**. Izinkan di pertanyaan Windows, pilih **Install Driver** di jendela VB-Audio, lalu tutup jendelanya. Installer OSP juga menawarkan ini.
-2. OSP menamai kabelnya `OSP Virtual Cable` dan mencolokkannya ke **B Stream**. Kalau Windows minta restart, OSP melanjutkannya sendiri setelah itu.
-3. Di Discord, OBS, atau game: pilih `OSP Virtual Cable Output` sebagai microphone.
+1. In OSP: **Cables > Add a virtual cable > Open setup**. Allow it when Windows asks, choose **Install Driver** in the VB-Audio window, then close that window. The OSP installer offers this too.
+2. OSP names the cable `OSP Virtual Cable` and plugs it into **B Stream**. If Windows wants a restart, OSP carries on by itself afterwards.
+3. In Discord, OBS or your game, choose `OSP Virtual Cable Output` as the microphone.
 
-Kabelnya adalah [VB-CABLE](https://www.vb-cable.com) buatan VB-Audio. OSP mengunduhnya langsung dari situs VB-Audio saat kamu minta (1,3 MB), jadi tidak ada di dalam OSP. VB-CABLE itu donationware: gratis dipakai, dan kalau kamu suka, dukung pembuatnya di situsnya. Sudah punya VB-CABLE? Pilih `CABLE Input` di **B Stream**, lalu `CABLE Output` di Discord.
+The cable is [VB-CABLE](https://www.vb-cable.com) by VB-Audio. OSP downloads it straight from the VB-Audio website when you ask for it (1.3 MB), so it is not part of OSP. VB-CABLE is donationware: free to use, and if you like it, support its maker on their website. Already have VB-CABLE? Choose `CABLE Input` at **B Stream**, and `CABLE Output` in Discord.
 
-## Cables: atur jalur suara
+## Cables: choose who hears what
 
-- **Sambung**: tarik dari soket bulat ke tujuan, atau klik satu soket lalu soket lain. Semua yang masuk ke tujuan yang sama digabung jadi satu suara.
-- **Volume kabel**: arahkan mouse ke kabel, lalu tarik label persen naik atau turun. Klik dua kali untuk 100 %. Tombol x mencabut kabel.
-- **Kabel banyak dan ruwet?** Tarik badan kabel ke mana saja, bentuknya tersimpan. Arahkan mouse ke kabel atau kotak sumber untuk melihat sambungannya saja, klik kabel supaya tetap menyala. Klik dua kali meluruskan satu kabel, **Tidy cables** merapikan semuanya.
-- Kabel yang dicolok ke soket yang sama punya lubang sendiri-sendiri.
-- **Cabut**: tarik ujung kabel keluar dari soketnya, lalu lepas di tempat kosong. **Undo** memasangnya lagi.
-- **Pindah colokan**: tarik ujung kabel ke soket lain. Volumenya ikut pindah.
-- **Add a source**: ambil suara dari satu program (Chrome, game, Spotify), semua suara PC, atau mic kedua. Program langsung ditangkap dari Windows tanpa kabel virtual, dan tersambung lagi sendiri setelah dibuka ulang. Maksimal 8. Program telepon seperti Discord hanya dicolok ke **Recording**, supaya lawan bicara tidak mendengar suaranya sendiri. Butuh Windows 10 versi 2004 atau lebih baru.
-- **Merge everything into Stream**: semua sumber jadi satu mic yang didengar orang lain.
-- **Add an output**: tambah tempat keluar suara di kanan (speaker lain atau kabel virtual), sampai 6 output.
-- **Use as source**: hasil campuran satu output muncul lagi di kiri, jadi bisa diteruskan ke output lain. Tidak perlu kabel virtual. OSP menolak kabel yang membuat suara berputar dan melengking.
-- **Recording**: soket di kanan yang tidak terdengar siapa pun, hanya direkam. Apa yang dicolok ke sini masuk ke rekaman.
-- **Rename a cable**: mengganti nama kabel virtual yang sudah terpasang, supaya gampang dikenali di Discord. Hanya namanya yang berubah. **Back to ...** mengembalikan nama lama.
-- **Add a virtual cable**: mengunduh dan memasang VB-CABLE. Windows hanya bisa punya satu VB-CABLE, kabel tambahan ada di situs VB-Audio. Untuk mencopotnya, jalankan `VBCABLE_Setup_x64.exe` sebagai administrator di `~/.osp2/vb-cable/setup`, lalu pilih **Remove Driver**.
-- **Test cable**: mengirim nada pelan dan mengukur volume, noise, klik, dan delay. Orang yang sedang mendengar kabel itu juga mendengar nadanya sekitar 2 detik.
+- **Connect**: drag from a round socket to where the sound should go, or click one socket and then the other. Everything that goes into the same place is mixed into one sound.
+- **Cable volume**: point at a cable and drag its percentage up or down. Double-click for 100 %. The x button unplugs the cable.
+- **Too many cables?** Drag a cable anywhere by its middle, and its shape is remembered. Point at a cable or a source to see only its connections, or click a cable to keep it lit. Double-click straightens one cable, **Tidy cables** straightens all of them.
+- Cables that are plugged into the same socket each have their own hole.
+- **Unplug**: pull the end of a cable out of its socket and let go over an empty spot. **Undo** plugs it back in.
+- **Move a plug**: drag the end of a cable to another socket. Its volume moves along.
+- **Add a source**: take the sound of one program (Chrome, a game, Spotify), of the whole PC, or of a second microphone. Programs are captured straight from Windows without a virtual cable, and connect again by themselves when they are reopened. Up to 8. Call programs such as Discord are only plugged into **Recording**, so the people in the call do not hear themselves. Needs Windows 10 version 2004 or newer.
+- **Merge everything into Stream**: turns all sources into the one microphone that other people hear.
+- **Add an output**: adds another place for sound on the right (other speakers or a virtual cable), up to 6 outputs.
+- **Use as source**: the finished mix of an output shows up on the left again, so you can send it on to another output. No virtual cable needed. OSP refuses cables that would make the sound go round in circles and howl.
+- **Recording**: a socket on the right that nobody hears. Whatever is plugged in here is recorded.
+- **Rename a cable**: gives a virtual cable that is already installed another name, so it is easy to find in Discord. Only the name changes. **Back to ...** brings the old name back.
+- **Add a virtual cable**: downloads and installs VB-CABLE. Windows can only have one VB-CABLE, more cables are available on the VB-Audio website. To remove it, run `VBCABLE_Setup_x64.exe` in `~/.osp2/vb-cable/setup` as administrator and choose **Remove Driver**.
+- **Test cable**: sends a soft tone and measures volume, noise, clicks and delay. Anybody who is listening to that cable hears the tone too, for about 2 seconds.
 
-Jangan kirim Discord atau semua suara PC ke Stream saat sedang call: lawan bicara akan mendengar suaranya sendiri. OSP memberi peringatan.
+Do not send Discord or the sound of the whole PC to Stream during a call: the other people would hear themselves. OSP warns you about this.
 
-OSP tidak membuat driver sendiri. Windows hanya menerima driver audio yang ditandatangani Microsoft, jadi kabelnya memakai driver VB-Audio.
+OSP does not make its own driver. Windows only accepts audio drivers that are signed by Microsoft, so the cable uses the driver by VB-Audio.
 
-## Cara pakai
+## How to use it
 
-- **Pads**: jatuhkan file suara ke jendela. Klik disc untuk memutar. Titik tiga untuk hotkey, potong, fade, loop, hold, toggle, overlap, kecepatan, dan warna. Ada 8 bank, masing-masing 24 pad. Di atas pad ada **Pressing a playing pad**: ulang dari awal, menumpuk (dengan batas jumlah), atau berhenti. **One pad at a time** menghentikan pad lain. Tiap pad bisa punya pilihan sendiri lewat titik tiga.
-- **Recordings**: rekam apa saja yang dicolok ke **Recording** di Cables, apa yang didengar orang lain, yang kamu dengar, mic saja, atau pads saja.
-  Merekam suara orang lain di Discord: **Cables > Add a source > Discord**, lalu **Record**. Kamu tetap mendengar Discord seperti biasa, tanpa suara dobel. Beri tahu mereka kalau kamu merekam.
-  **Start early** ikut menyimpan 5 sampai 60 detik sebelum tombol Record ditekan. Bisa jeda, berhenti sendiri setelah waktu tertentu, dan simpan sebagai WAV, FLAC, atau MP3. **Remember the last seconds** mengingat 5 detik sampai 5 menit terakhir untuk disimpan belakangan. Keduanya bisa dimatikan, dan kalau mati OSP tidak menyimpan suara apa pun di memori. Klik gelombang suara untuk mulai dari situ, atau potong bagian yang bagus.
-- **Look** (di Setup): MiniDisc, Midnight, Liminal, Y2K Candy, Deep Ocean, Event Horizon, Velvet Noir (gelap), dan Carnival (terang). Bagian atas jendela ikut warnanya. Tombol setengah lingkaran di sana mengganti look. **Full animation** bisa dimatikan untuk PC yang lambat.
-- **Voice > Simple**: pilih suara mic dan voice changer. **Set up my voice for me** mengukur ruangan dan suaramu, lalu mengatur level dan peredam suara.
-  - **Voice isolation** (standar): hanya suara manusia yang lewat. Keyboard, mouse, kipas, dengung, dan musik dibuang oleh AI (DPDFNet) yang jalan di PC kamu tanpa internet. **How strict** lebih tinggi juga menutup suara orang lain yang lebih pelan. **Keep whispers** mengenali bisikan dekat mic, membiarkannya lewat, dan mengeraskannya sedikit, juga saat **Only my voice** nyala.
-  - **Suara speaker** selalu dibuang, kecuali di **Raw**: membuang apa yang keluar dari speaker kamu, misalnya video, musik, dan suara lawan bicara, supaya tidak masuk lagi ke mic dan orang lain tidak mendengar gemanya sendiri. OSP mendengarkan speaker yang dipilih di **A Headphones** dan speaker bawaan Windows.
-  - **Only my voice**: juga menutup suara orang lain di ruanganmu. Klik **Teach OSP my voice** dan bicara sekitar sepuluh detik. Yang dipelajari hanya disimpan di PC kamu, tidak ikut ke file backup, dan bisa dihapus dengan **Forget**.
-  - Di PC yang terlalu sibuk, OSP pindah sendiri ke AI yang lebih ringan (RNNoise) supaya suaranya tidak putus. Voice isolation menunda mic sekitar 70 ms, **Only my voice** sekitar 80 ms.
-  - **Voice changer**: 59 suara dalam 5 kelompok yang bisa dilipat. Klik kanan sebuah suara untuk memberinya hotkey. Tekan hotkey itu lagi untuk kembali ke suaramu. Suara di **People** mengatur nada dan ukuran mulut terpisah, dan menyesuaikan diri dengan tinggi suaramu. Setelah memilih suara, putar **Pitch**, **Small mouth**, **Airy**, **Melody**, dan **Rough** sampai pas.
-- **Voice > Studio**: EQ 6 titik, low cut, voice isolation, noise removal, gate, human voice, compressor, de-esser, pitch, hard tune, echo, reverb, limiter, dan 4 scene (simpan, muat, hapus).
-- **Mixer** di kanan: tombol A, B, C mengirim tiap sumber ke Headphones, Stream, atau Aux. Klik dua kali fader untuk reset.
-- **Last 30s** menyimpan 30 detik terakhir (bisa diganti ke 15 atau 60). Hotkey: `ctrl+shift+s`.
-- **Stop** menghentikan semua suara. Hotkey: `ctrl+shift+x`.
+- **Pads**: drop sound files onto the window. Click a disc to play it. The three dots are for the hotkey, trimming, fades, loop, hold, toggle, overlap, speed and color. There are 8 banks with 24 pads each. Above the pads you choose what **Pressing a playing pad** does: start it over, overlap (up to a number you choose) or stop it. **One pad at a time** stops the other pads. Each pad can have its own choice, under its three dots.
+- **Recordings**: record whatever is plugged into **Recording** under Cables, what other people hear, what you hear, only your mic, or only the pads.
+  To record other people in Discord: **Cables > Add a source > Discord**, then **Record**. You still hear Discord as usual, and nothing plays twice. Tell people when you record them.
+  **Start early** also keeps the 5 to 60 seconds from before you pressed Record. You can pause, let it stop by itself after a while, and save as WAV, FLAC or MP3. **Remember the last seconds** keeps the last 5 seconds to 5 minutes, so you can save them afterwards. Both can be switched off, and then OSP keeps no sound in memory. Click the waveform to play from there, or cut out the good part.
+- **Look** (under Setup): MiniDisc, Liminal, Y2K Candy and Carnival are light. Midnight, Deep Ocean, Event Horizon and Velvet Noir are dark. The title bar follows the colors, and its half-circle button switches to the next look. **Full animation** can be switched off for slow computers.
+- **Voice > Simple**: choose a microphone sound and a voice changer. **Set up my voice for me** measures your room and your voice, then sets the level and the noise removal.
+  - **Voice isolation** (the default): only human voices get through. Keyboard, mouse, fans, hum and music are removed by an AI (DPDFNet) that runs on your PC, without the internet. A higher **How strict** also shuts out other people who are softer than you. **Keep whispers** recognizes whispering close to the mic, lets it through and makes it a little louder, also while **Only my voice** is on.
+  - **Speaker sound** is always removed, except in **Raw**: whatever comes out of your speakers, such as videos, music and the people in a call, does not go back into the mic, so other people do not hear their own echo. OSP listens to the speakers chosen at **A Headphones** and to the default speakers of Windows.
+  - **Only my voice**: also shuts out other people in your room. Click **Teach OSP my voice** and talk for about ten seconds. What it learns is stored only on your PC, is not part of backups, and can be deleted with **Forget**.
+  - On a PC that is too busy, OSP switches to a lighter AI (RNNoise) by itself, so the sound does not break up. Voice isolation delays the mic by about 70 ms, **Only my voice** by about 80 ms.
+  - **Voice changer**: 59 voices in 5 groups that fold away. Right-click a voice to give it a hotkey. Press that hotkey again to go back to your own voice. The voices under **People** set pitch and mouth size separately and adapt to how high your voice is. After choosing one, turn **Pitch**, **Small mouth**, **Airy**, **Melody** and **Rough** until it fits.
+- **Voice > Studio**: 6-band EQ, low cut, voice isolation, noise removal, gate, human voice, compressor, de-esser, pitch, hard tune, echo, reverb, limiter, and 4 scenes (save, load, delete).
+- **Mixer** on the right: the A, B and C buttons send each source to Headphones, Stream or Aux. Double-click a fader to reset it.
+- **Last 30s** saves the last 30 seconds. You choose how long under **Recordings**. Hotkey: `ctrl+shift+s`.
+- **Stop** stops all sounds. Hotkey: `ctrl+shift+x`.
 
-Hotkey bekerja di semua program. Hotkey satu huruf, misalnya `j`, juga berbunyi saat kamu mengetik huruf itu di program lain. Kalau mengganggu, pakai kombinasi seperti `ctrl+j`.
+Hotkeys work in every program. A hotkey that is a single letter, such as `j`, also goes off when you type that letter somewhere else. If that gets in the way, use a combination such as `ctrl+j`.
 
-## Kontrol dari HP atau perangkat lain
+## Control it from your phone or another device
 
-1. **Setup > Control from other devices**, nyalakan.
-2. Scan kode QR dengan kamera HP. Atau buka alamat yang tertulis di browser, lalu ketik PIN.
-3. HP itu diingat, jadi berikutnya tidak perlu PIN lagi.
+1. Switch on **Setup > Control from other devices**.
+2. Scan the QR code with the camera of your phone. Or open the address shown there in a browser and type the PIN.
+3. The phone is remembered, so next time it needs no PIN.
 
-Dari sana kamu bisa memutar dan menambah pad, ganti suara, mengatur mixer, mute mic, tahan untuk bicara, memuat scene, dan merekam. Suara tetap keluar dari PC. Beberapa perangkat bisa dipakai bersamaan.
+From there you can play and add pads, switch voices, move the mixer, mute the mic, hold to talk, load a scene and record. The sound still comes from the PC. Several devices can be used at the same time.
 
-- HP dan PC harus di jaringan (Wi-Fi) yang sama. Kalau Windows bertanya soal jaringan, izinkan **Private networks**.
-- Mati dari awal, dan hanya menerima perangkat dari jaringan sendiri. Setiap PIN hanya untuk satu perangkat dan berlaku 10 menit. Salah 5 kali berarti PIN diganti dan harus menunggu 30 detik.
-- Perangkat lain tidak bisa membuka file, mengubah perangkat audio, atau menghapus apa pun. **Remove** mencabut izinnya saat itu juga.
-- Sambungannya tidak dienkripsi. Pakai di rumah, jangan di Wi-Fi umum.
+- The phone and the PC have to be in the same network (Wi-Fi). If Windows asks about networks, allow **Private networks**.
+- It is off until you switch it on, and it only accepts devices from your own network. Every PIN is for one device and lasts 10 minutes. After 5 wrong tries there is a new PIN and a wait of 30 seconds.
+- Other devices cannot open files, change audio devices or delete anything. **Remove** takes their permission away at once.
+- The connection is not encrypted. Use it at home, not in a public Wi-Fi.
 
-## Format suara
+## Sound formats
 
-Semua sample rate (8 kHz sampai 768 kHz), semua kedalaman bit, dan mono sampai 7.1. Semuanya diubah ke 48 kHz dengan resampler berkualitas tinggi.
+Every sample rate (8 kHz to 768 kHz), every bit depth, and mono to 7.1. Everything is converted to 48 kHz with a high-quality resampler.
 
-- Langsung bisa: WAV, FLAC, MP3, OGG, Opus, AIFF, CAF, AU, W64, RF64, M4A, AAC, ALAC, WMA, AC3, AMR, dan suara dari video MP4, MKV, WebM, MOV, AVI, FLV, TS, MPG, dan 3GP. Sebagian memakai codec bawaan Windows.
-- WavPack, APE, TTA, DTS, dan DSD butuh [ffmpeg](https://ffmpeg.org/) yang terpasang di PC.
-- File yang rusak dibaca sampai bagian yang masih bagus. Panjang maksimal 30 menit per pad.
+- Works right away: WAV, FLAC, MP3, OGG, Opus, AIFF, CAF, AU, W64, RF64, M4A, AAC, ALAC, WMA, AC3, AMR, and the sound of MP4, MKV, WebM, MOV, AVI, FLV, TS, MPG and 3GP videos. Some of these use the codecs that come with Windows.
+- WavPack, APE, TTA, DTS and DSD need [ffmpeg](https://ffmpeg.org/) on your PC.
+- Damaged files are read up to the last good part. A pad can be up to 30 minutes long.
 
-## Buka otomatis saat Windows menyala
+## Start with Windows
 
-Nyala dari awal, kecuali kamu menghapus centangnya di installer. Matikan di **Setup > Start with Windows**, dan OSP tidak akan menyalakannya lagi sendiri. Dengan **Start near the clock**, OSP langsung bersembunyi di dekat jam tanpa menutupi layar, dan hotkey langsung jalan. Kalau file portable dipindah, atau Windows masih membuka salinan OSP yang lama, buka OSP yang baru sekali. Mulai saat itu Windows membuka yang baru. Bisa juga dimatikan dari **Settings > Apps > Startup** di Windows.
+This is on from the start, unless you untick it in the installer. Switch it off under **Setup > Start with Windows**, and OSP will not switch it on again by itself. With **Start near the clock**, OSP goes straight to its icon next to the clock without covering your screen, and the hotkeys work right away. If you moved the portable file, or Windows still starts an old copy of OSP, open the new one once. From then on Windows starts that one. You can also switch it off in Windows under **Settings > Apps > Startup**.
 
-## Tetap jalan saat jendela ditutup
+## Closing the window
 
-Tombol X hanya menyembunyikan OSP ke ikon kecil di dekat jam. Mic, pads, dan hotkey tetap jalan. Klik ikonnya untuk membuka lagi, klik kanan untuk **Mute mic**, **Stop all sounds**, atau **Quit OSP 2**. Ikonnya tidak kelihatan? Klik panah kecil di sebelah jam, lalu tarik ikonnya keluar. Mau X langsung menutup OSP? Matikan **Setup > When you close the window > Keep running**.
+The X button only hides OSP behind a small icon next to the clock. Your mic, pads and hotkeys keep working. Click the icon to open OSP again, or right-click it for **Mute mic**, **Stop all sounds** or **Quit OSP 2**. No icon? Click the small arrow next to the clock and drag the icon out. Want X to really close OSP? Switch off **Setup > When you close the window > Keep running**.
 
-## Update
+## Updates
 
-OSP mengecek versi baru di GitHub saat dibuka dan sekali sehari, lalu memberi tahu. Tidak ada yang diunduh sebelum kamu menekan **Update now**. File yang diunduh diperiksa dulu (SHA-256), dan versi lama baru diganti kalau yang baru bisa jalan. Suara, hotkey, dan pengaturan tetap. Kalau versi lama masih jalan saat kamu membuka yang baru, versi lama ditutup dan yang baru menggantikannya, kecuali yang lama sedang merekam. File program versi lama yang ketemu (di folder yang sama, di Downloads, atau yang dibuka Windows sebelumnya) ditawarkan untuk dipindah ke Recycle Bin. Tidak ada yang dihapus tanpa kamu klik. Pengecekan otomatis bisa dimatikan di **Setup > Updates**.
+OSP looks for a new version on GitHub when it starts and once a day, and tells you about it. Nothing is downloaded before you press **Update now**. The download is checked first (SHA-256), and the old version is only replaced when the new one works. Your sounds, hotkeys and settings stay. The automatic check can be switched off under **Setup > Updates**.
 
-## Kalau ada yang rusak
+If an older OSP is still running when you open a new one, the old one closes and the new one takes over, unless the old one is recording. When OSP finds program files of older versions (in the same folder, in Downloads, or where Windows started OSP from before), it offers to move them to the Recycle Bin. Nothing is deleted without your click.
 
-OSP memperbaiki sendiri hal-hal ini:
+## When something breaks
 
-- **Headphone atau mic dicabut**: OSP memberi tahu, menunggu, lalu menyambung lagi begitu perangkatnya kembali.
-- **File pengaturan rusak**: memakai salinan sebelumnya, atau salah satu dari 7 backup harian di `~/.osp2/backups`.
-- **PC mati saat merekam**: rekaman tetap bisa dibuka sampai detik-detik terakhir.
-- **Tampilan berhenti**: dimuat ulang sendiri, suaranya jalan terus.
-- **OSP gagal dibuka dua kali**: berikutnya OSP terbuka tanpa menyalakan perangkat audio, jadi kamu bisa memilih perangkat lain di Setup.
+OSP repairs these things by itself:
 
-Catatan kejadian ada di `~/.osp2/logs/osp2.log`.
+- **Headphones or mic unplugged**: OSP tells you, waits, and connects again as soon as the device is back.
+- **Damaged settings file**: it uses the copy from before, or one of the 7 daily backups in `~/.osp2/backups`.
+- **The PC goes off during a recording**: the recording can still be opened, up to its last seconds.
+- **The window stops responding**: it reloads by itself, and the sound goes on.
+- **OSP fails to start twice**: the next time it opens without starting any audio device, so you can choose another one under Setup.
 
-## Kalau ada masalah
+What happened is written to `~/.osp2/logs/osp2.log`.
 
-- **Mic terbaca di Windows, tapi mati di OSP**: lihat tombol **Mic on / Muted** di kanan atas. Kalau hotkey **Mute mic** cuma satu huruf, misalnya `u`, setiap kali kamu mengetik huruf itu di program apa pun, mic mati atau nyala. Ganti di **Setup > Hotkeys**, misalnya jadi `ctrl+shift+u`. OSP memperingatkan soal ini.
-- **Suaraku tidak ada di rekaman**: colokkan **Mic** ke **Recording** di Cables.
-- **Test sound tidak terdengar**: baca tulisan di bawah tombolnya. Di situ ada nama output dan volume Windows-nya. Pilih output yang benar-benar kamu pakai (misalnya `Headphones`, bukan `Speakers`).
-- **Orang lain tidak mendengar OSP di Discord**: Discord > Settings > Voice & Video > Input Device, pilih `CABLE Output` (atau nama kabel buatanmu), bukan mic asli. OSP menunjukkan langsung di **Cables** apakah Discord sudah mendengar OSP. OSP harus tetap terbuka.
-- **Suaraku terpotong atau terdengar aneh di Discord**: matikan Noise Suppression di Discord (Voice & Video), supaya suaramu tidak disaring dua kali. Kalau kata yang pelan hilang, turunkan **How strict**.
-- **HP tidak bisa membuka alamatnya**: pastikan Wi-Fi-nya sama dan bukan Wi-Fi tamu. Coba alamat lain yang tertulis di bawah PIN. Di Windows, izinkan OSP di **Windows Security > Firewall > Allow an app**.
-- **Semua suara berhenti dan OSP tidak menjawab**: tutup OSP lalu buka lagi. Kalau tidak bisa ditutup, restart PC.
-- **Suara putus-putus**: **Setup > Buffer**, pilih Safe atau Safest.
-- **Mic mendengung**: pakai headphone, atau matikan tombol A di Mic.
-- **Hotkey tidak jalan di satu game**: game itu mungkin berjalan sebagai admin. Jalankan OSP sebagai admin juga.
+## Troubleshooting
 
-## Data
+- **The mic works in Windows but is silent in OSP**: look at the **Mic on / Muted** button at the top right. If the hotkey for **Mute mic** is a single letter, such as `u`, the mic goes off or on every time you type that letter in any program. Change it under **Setup > Hotkeys**, for example to `ctrl+shift+u`. OSP warns you about this.
+- **My voice is missing from the recording**: plug **Mic** into **Recording** under Cables.
+- **I cannot hear the test sound**: read the text below the button. It shows the name of the output and its volume in Windows. Choose the output you really use (for example `Headphones`, not `Speakers`).
+- **Other people do not hear OSP in Discord**: under Discord > Settings > Voice & Video > Input Device, choose `OSP Virtual Cable Output` or `CABLE Output` (or the name you gave your cable), not your real mic. **Cables** in OSP shows live whether Discord hears OSP. OSP has to stay open.
+- **My voice is cut off or sounds strange in Discord**: switch off Noise Suppression in Discord (Voice & Video), so your voice is not filtered twice. If soft words go missing, lower **How strict**.
+- **My phone cannot open the address**: make sure it is in the same Wi-Fi and not in a guest network. Try the other addresses below the PIN. In Windows, allow OSP under **Windows Security > Firewall > Allow an app**.
+- **All sound stops and OSP does not answer**: close OSP and open it again. If it does not close, restart the PC.
+- **The sound crackles**: choose Safe or Safest under **Setup > Buffer**.
+- **The mic howls**: use headphones, or switch off the A button at Mic.
+- **Hotkeys do not work in one game**: that game may be running as administrator. Run OSP as administrator too.
 
-Semua ada di `~/.osp2`. File yang dihapus pindah ke folder `removed`, tidak langsung hilang. Untuk versi portable, buat folder `OSP2-Data` di samping `.exe` supaya data ikut dibawa. Backup dan restore ada di **Setup > Your data**.
+## Your data
 
-## Untuk developer
+Everything is in `~/.osp2`. Deleted sounds move to the `removed` folder and are not gone right away. For the portable version, make a folder named `OSP2-Data` next to the `.exe` to carry your data along. Backup and restore are under **Setup > Your data**.
+
+## For developers
 
 ```powershell
 pip install -r requirements.txt
 python -m osp2
 ```
 
-- `native/engine.c`: semua proses audio (C, 48 kHz). `native/decode.c`: membaca format lewat Windows. `native/window.c`: bagian atas jendela. Build dengan `native/build.ps1` (butuh gcc). `native/voice.h`: voice changer. `native/whisper.h`: pengenal bisikan. `native/rnnoise/`: RNNoise, lisensi BSD. `native/clean.c`: rantai pembersih mic. `native/echo.c`: penghilang suara speaker. `native/net/`: penjalan jaringan saraf dan lisensi modelnya.
-- `osp2/`: aplikasi Python dan tampilan (`osp2/ui`). `osp2/server.py` menghubungkan jendela dan perangkat lain ke aplikasi. `remote.html` adalah halaman untuk HP.
-- `packaging/` dan `build.ps1`: membuat kedua file di `dist` (butuh `pip install -r requirements-build.txt` dan gcc).
-- `tests/`: `test_dsp.py` (kualitas audio), `test_app.py` (logika), `test_formats.py` (format suara), `test_server.py` (jaringan dan izin), `test_repair.py` (kerusakan), `test_startup.py` (buka otomatis), `test_update.py` (update), `test_copies.py` (versi lama), `test_apps.py` (menangkap suara program lain), `test_devices.py` (perangkat asli).
-- `uno-main.py`: versi 1 yang sudah diperbaiki.
-- Rilis dibangun oleh GitHub dari kode sumber ini (`.github/workflows/build.yml`), dengan versi pustaka dari `requirements-build.txt`.
+- `native/`: everything that touches the sound, in C at 48 kHz. Build it with `native/build.ps1` (needs gcc).
+  - `engine.c`: the audio engine. `decode.c`: reads formats through Windows. `window.c`: the title bar.
+  - `clean.c`: the chain that cleans the mic. `echo.c`: removes the sound of the speakers. `whisper.h`: recognizes whispers. `voice.h`: the voice changer.
+  - `rnnoise/`: RNNoise, BSD licence. `net/`: runs the neural networks, with the licences of the models.
+- `osp2/`: the Python app and its interface (`osp2/ui`). `osp2/server.py` connects the window and other devices to the app. `remote.html` is the page for phones.
+- `packaging/` and `build.ps1`: make both files in `dist` (needs `pip install -r requirements-build.txt` and gcc).
+- `tests/`: `test_dsp.py` (sound quality), `test_app.py` (logic), `test_formats.py` (sound formats), `test_server.py` (network and permissions), `test_repair.py` (damage), `test_startup.py` (start with Windows), `test_update.py` (updates), `test_copies.py` (older versions), `test_apps.py` (capturing other programs), `test_devices.py` (real devices).
+- `uno-main.py`: version 1, with its bugs fixed.
+- Releases are built by GitHub from this source code (`.github/workflows/build.yml`), with the library versions in `requirements-build.txt`.
 
 ## Code signing policy
 
