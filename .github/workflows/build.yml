@@ -34,7 +34,10 @@ jobs:
             if ($p.ExitCode) { throw "$exe did not start: $($p.ExitCode)" }
           }
       - name: Check the logic
-        run: python tests/test_app.py
+        run: |
+          python tests/test_app.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/test_copies.py
       - name: Check the sound
         run: python tests/test_dsp.py
       - name: Collect what gets signed

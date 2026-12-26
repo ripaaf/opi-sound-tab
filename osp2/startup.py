@@ -9,7 +9,7 @@ from . import __version__
 
 RUN = r'Software\Microsoft\Windows\CurrentVersion\Run'
 ALLOWED = r'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'  # an odd first byte: switched off in Windows
-NAME = 'OSP 2'
+NAME = os.environ.get('OSP2_STARTUP_NAME') or 'OSP 2'  # tests use another name, so the real entry is never touched
 
 
 def me():
@@ -98,7 +98,9 @@ def begin(settings):
 
 
 def repair(small=None):
-    """Windows starts a file that was moved or an older copy: from now on it starts this one. small: None keeps what it was."""
+    """Windows starts a file that was moved or an older copy: from now on it starts this one. small: None keeps what it was. Returns the file that started until now."""
     s = look()
     if s and s['other'] and (not os.path.exists(s['other']) or _better(s['other'])):
         switch(True, ' --min' in _read(RUN) if small is None else small)
+        return s['other']
+    return ''

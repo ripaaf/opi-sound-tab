@@ -104,7 +104,7 @@ def stereo(x):
 def tidy_settings(s):
     """Settings of the right kind only. A file that was edited by hand or damaged must never stop OSP from starting."""
     s = dict(s) if isinstance(s, dict) else {}
-    want = {'strips': dict, 'buses': dict, 'globals': dict, 'devices': dict, 'keys': dict, 'voice_keys': dict, 'scenes': dict, 'bends': dict, 'cables': list, 'remote': dict, 'tone': str, 'voice': str, 'my_voice': str}
+    want = {'strips': dict, 'buses': dict, 'globals': dict, 'devices': dict, 'keys': dict, 'voice_keys': dict, 'scenes': dict, 'bends': dict, 'cables': list, 'remote': dict, 'old_dirs': list, 'old_kept': str, 'tone': str, 'voice': str, 'my_voice': str}
     for k, t in want.items():
         if k in s and not isinstance(s[k], t):
             print('[library] dropped a damaged setting:', k)
@@ -125,6 +125,8 @@ def tidy_settings(s):
                        for k, v in s['scenes'].items() if isinstance(v, dict) and isinstance(v.get('strips'), dict) and isinstance(v.get('buses'), dict)}
     if 'bends' in s:
         s['bends'] = {k: v for k, v in s['bends'].items() if isinstance(v, list) and len(v) == 2 and all(map(real, v))}
+    if 'old_dirs' in s:
+        s['old_dirs'] = [d for d in s['old_dirs'] if isinstance(d, str)][-6:]
     if 'cables' in s:
         s['cables'] = [c for c in s['cables'] if isinstance(c, dict) and all(isinstance(c.get(k), str) for k in ('name', 'near', 'far', 'near_was', 'far_was')) and isinstance(c.get('formats'), list) and len(c['formats']) in (0, 2)]
     if 'remote' in s:

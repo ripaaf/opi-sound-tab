@@ -315,6 +315,7 @@ option, optgroup { background: var(--panel); color: var(--ink); }
 .pick h3 { margin: 14px 0 2px; font-size: 16px; } .pick .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
 .pick .opts button { display: flex; align-items: center; gap: 4px; text-align: left; padding: 8px 11px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); min-height: 52px; transition: background-color .15s; }
 .pick .opts span { min-width: 0; } .pick .opts b { font-weight: 600; display: block; line-height: 1.2; overflow-wrap: anywhere; } .pick .opts small { color: var(--dim); font-size: 12.5px; } .pick .led { flex: none; }
+.oldlist { max-height: 264px; overflow: auto; margin: 14px 0; } .oldlist b { white-space: nowrap; } .oldlist small { display: block; overflow-wrap: anywhere; }
 .res { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 15px; } .res b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; } .res.no b { color: var(--accent); }
 
 .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); } .crows { margin-top: 12px; }

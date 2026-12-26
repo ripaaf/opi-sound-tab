@@ -110,7 +110,7 @@ Tombol X hanya menyembunyikan OSP ke ikon kecil di dekat jam. Mic, pads, dan hot
 
 ## Update
 
-OSP mengecek versi baru di GitHub saat dibuka dan sekali sehari, lalu memberi tahu. Tidak ada yang diunduh sebelum kamu menekan **Update now**. File yang diunduh diperiksa dulu (SHA-256), dan versi lama baru diganti kalau yang baru bisa jalan. Suara, hotkey, dan pengaturan tetap. Pengecekan otomatis bisa dimatikan di **Setup > Updates**.
+OSP mengecek versi baru di GitHub saat dibuka dan sekali sehari, lalu memberi tahu. Tidak ada yang diunduh sebelum kamu menekan **Update now**. File yang diunduh diperiksa dulu (SHA-256), dan versi lama baru diganti kalau yang baru bisa jalan. Suara, hotkey, dan pengaturan tetap. Kalau versi lama masih jalan saat kamu membuka yang baru, versi lama ditutup dan yang baru menggantikannya, kecuali yang lama sedang merekam. File program versi lama yang ketemu (di folder yang sama, di Downloads, atau yang dibuka Windows sebelumnya) ditawarkan untuk dipindah ke Recycle Bin. Tidak ada yang dihapus tanpa kamu klik. Pengecekan otomatis bisa dimatikan di **Setup > Updates**.
 
 ## Kalau ada yang rusak
 
@@ -151,7 +151,7 @@ python -m osp2
 - `native/engine.c`: semua proses audio (C, 48 kHz). `native/decode.c`: membaca format lewat Windows. `native/window.c`: bagian atas jendela. Build dengan `native/build.ps1` (butuh gcc). `native/voice.h`: voice changer. `native/whisper.h`: pengenal bisikan. `native/rnnoise/`: RNNoise, lisensi BSD. `native/clean.c`: rantai pembersih mic. `native/echo.c`: penghilang suara speaker. `native/net/`: penjalan jaringan saraf dan lisensi modelnya.
 - `osp2/`: aplikasi Python dan tampilan (`osp2/ui`). `osp2/server.py` menghubungkan jendela dan perangkat lain ke aplikasi. `remote.html` adalah halaman untuk HP.
 - `packaging/` dan `build.ps1`: membuat kedua file di `dist` (butuh `pip install -r requirements-build.txt` dan gcc).
-- `tests/`: `test_dsp.py` (kualitas audio), `test_app.py` (logika), `test_formats.py` (format suara), `test_server.py` (jaringan dan izin), `test_repair.py` (kerusakan), `test_startup.py` (buka otomatis), `test_update.py` (update), `test_apps.py` (menangkap suara program lain), `test_devices.py` (perangkat asli).
+- `tests/`: `test_dsp.py` (kualitas audio), `test_app.py` (logika), `test_formats.py` (format suara), `test_server.py` (jaringan dan izin), `test_repair.py` (kerusakan), `test_startup.py` (buka otomatis), `test_update.py` (update), `test_copies.py` (versi lama), `test_apps.py` (menangkap suara program lain), `test_devices.py` (perangkat asli).
 - `uno-main.py`: versi 1 yang sudah diperbaiki.
 - Rilis dibangun oleh GitHub dari kode sumber ini (`.github/workflows/build.yml`), dengan versi pustaka dari `requirements-build.txt`.
 

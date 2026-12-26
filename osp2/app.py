@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import __version__, apps, cable, server, startup, update
+from . import __version__, apps, cable, copies, server, startup, update
 from .engine import VIRTUAL, BUSES, IN_STRIP, NOUT, PROBE, SR, STRIPS, TAP_REC, FP, Engine
 from .hotkeys import Hotkeys, normalize, typed
 from .library import AUDIO_EXT, LONG, MEMORY_BUDGET, NBANKS, NPADS, TAKE_FMT, Library, clean_pad, num, pretty_name
@@ -50,6 +50,7 @@ class App:
         self._hub = hub
         self._status = {}
         self._tray = None       # the icon near the clock
+        self._took, self._old = {}, []  # the older OSP that made room for this one, and files of older versions
         self._cable_lock, self._ask_cable = threading.Lock(), False  # the installer promised a cable: the page asks for it
         self._hwnd = 0          # the window, when OSP draws its own title bar
         self._framed = False
@@ -224,7 +225,7 @@ class App:
             'keys': s['keys'], 'voice_keys': s['voice_keys'], 'scenes': {k: v['name'] for k, v in dict(s['scenes']).items()},
             **{k: s[k] for k in PAGE_PREFS},
             'remote': {'on': bool(self._hub and self._hub.remote), 'live': sum(map(self._hub.online, list(s['remote']['devices']))) if self._hub else 0},
-            'has_tray': bool(self._tray), 'cable': 'on' if self._vb_cable() else 'restart' if s.get('cable_wait') else '', 'ask_cable': self._ask_cable, 'knows_me': bool(s.get('my_voice')), 'startup': startup.look(), 'update': self._up.new['version'] if self._up.new else '', 'first_run': self._lib.first_run, 'migrated': s.get('migrated', 0), 'notice': self._lib.notice,
+            'has_tray': bool(self._tray), 'cable': 'on' if self._vb_cable() else 'restart' if s.get('cable_wait') else '', 'ask_cable': self._ask_cable, 'old': self._old, 'ask_old': bool(self._old) and s.get('old_kept') != __version__, 'knows_me': bool(s.get('my_voice')), 'startup': startup.look(), 'update': self._up.new['version'] if self._up.new else '', 'first_run': self._lib.first_run, 'migrated': s.get('migrated', 0), 'notice': self._lib.notice,
             'takes': self._lib.list_takes(self._rec and self._rec['path']), 'folder': str(self._lib.root),
         }
 
@@ -1723,7 +1724,10 @@ class App:
         def tell(v):
             self._s['update_told'] = v
             self._lib.save()
-        self._autostart()
+        before = self._autostart()
+        if self._took:
+            self._say(f'OSP {__version__} took over from OSP {self._took["version"]}.', 'ok')
+        threading.Thread(target=self._find_old, args=([self._took.get('file'), before],), daemon=True).start()
         if 'mute' in self._typed():
             k = self._typed()['mute'].upper()
             self._say(f'The key that mutes your mic is just {k}. Every time you type {k}, in any program, your mic goes off or on. You can change it under Setup.', 'error')
@@ -1733,8 +1737,10 @@ class App:
         self._up.watch(lambda: self._s['updates'], lambda: self._s.get('update_told'), tell)
 
     def _autostart(self):
+        """Returns the file of another copy that Windows started until now."""
+        before = ''
         try:
-            startup.repair(self._s['start_min'])
+            before = startup.repair(self._s['start_min'])
             asked = self._s.get('start_asked')
             if startup.begin(self._s):
                 self._say('OSP now starts with Windows, next to the clock. You can switch this off under Setup.', 'ok')
@@ -1742,6 +1748,38 @@ class App:
                 self._changed()
         except OSError as e:
             print('[startup]', e)
+        return before
+
+    # ---------------------------------------------------------------- files of older versions
+    def _find_old(self, known=()):
+        """Looks where OSP was started from before, next to this file and in Downloads. Only in the finished app."""
+        me = startup.me()
+        if not me:
+            return
+        dirs = [d for d in dict.fromkeys([*self._s.get('old_dirs', []), *(os.path.dirname(f) for f in known if f)]) if os.path.isdir(d)][-6:]
+        if dirs != self._s.get('old_dirs', []):
+            self._s['old_dirs'] = dirs
+            self._lib.save()
+        near = [] if startup._installed(me) else [os.path.dirname(me)]
+        self._old = copies.find([*dirs, *near, Path.home() / 'Downloads'], known)
+        if self._old:
+            self._changed()
+
+    def old_remove(self):
+        """Puts the files of older versions into the Recycle Bin. Returns [how many are gone, names of those that stayed]."""
+        files, stay = self._old, []
+        for f in files:
+            if not copies.recycle(f['path']):
+                stay.append(f)
+        self._old = stay
+        self._s['old_kept'] = __version__
+        self._changed()
+        return [len(files) - len(stay), [f['name'] for f in stay]]
+
+    def old_keep(self):
+        """Do not ask again for this version. Setup still offers it."""
+        self._s['old_kept'] = __version__
+        self._changed()
 
     def start_with_windows(self, on, small=True):
         if not startup.me():
@@ -1798,7 +1836,7 @@ class App:
                                 self._drop(name)
                                 self._retire(old)  # a different sound with the same name is kept in "removed"
                                 old.write_bytes(new)
-                keep = {k: self._s[k] for k in ('devices', 'setup_done', 'power', 'remote', 'start_min', 'start_asked', 'updates', 'update_told', 'my_voice', 'tray', 'tray_told') if k in self._s}  # these belong to this computer
+                keep = {k: self._s[k] for k in ('devices', 'setup_done', 'power', 'remote', 'start_min', 'start_asked', 'updates', 'update_told', 'my_voice', 'tray', 'tray_told', 'old_dirs', 'old_kept') if k in self._s}  # these belong to this computer
                 self._lib._apply(data)
                 self._lib.settings.update(keep)
                 n = len(self._lib.pads)

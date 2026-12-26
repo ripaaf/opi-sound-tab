@@ -38,15 +38,43 @@ def wait_for_old():
         time.sleep(.25)
 
 
-def already_running(quiet=False):
+def take_over(window, took):
+    """An older OSP is running and this one is newer: it closes and this one goes on. False: it stays, for example because it records."""
+    from osp2 import copies, tray
+    from osp2.library import data_dir
+    old = copies.older(window)
+    if not old:
+        return False
+    pid, file, v = old
+    if copies.recording([data_dir(), os.path.join(os.path.dirname(file), 'OSP2-Data')]):
+        fatal(f'OSP {copies.text(v)}, an older version, is recording right now, so it stays open.\n\nFinish the recording, then open this one again.', 0x40)
+        return False
+    if not copies.close(window, pid, tray.QUIT):
+        return False
+    took.update(version=copies.text(v), file=file)
+    return True
+
+
+def already_running(quiet=False, took=None):
+    """took: gets the version and the file of an older OSP that made room for this one."""
     k, u = ctypes.windll.kernel32, ctypes.windll.user32
-    k.CreateMutexW(None, False, MUTEX)
+    mutex = k.CreateMutexW(None, False, MUTEX)
     if k.GetLastError() != 183:
         return False
     if quiet:
         return True
     from osp2 import tray
+    tried = False
     for _ in range(40):
+        w = find_window()
+        if w and not tried and took is not None:
+            tried = True
+            if take_over(w, took):
+                k.CloseHandle(ctypes.c_void_p(mutex))
+                wait_for_old()
+                mutex = k.CreateMutexW(None, False, MUTEX)
+                if k.GetLastError() != 183:
+                    return False
         if tray.signal(tray.SHOW):
             return True
         h = ctypes.c_void_p(find_window())
@@ -217,7 +245,8 @@ def main():
         os._exit(code)
     if '--updated' in sys.argv:
         wait_for_old()
-    if already_running('--startup' in sys.argv):
+    took = {}
+    if already_running('--startup' in sys.argv, took):
         if '--startup' not in sys.argv:  # perhaps an old copy that Windows started: next time it starts this one
             try:
                 from osp2 import startup
@@ -263,6 +292,7 @@ def main():
             if app._tray:
                 app._tray.call(app._tray.look)
             app._ask_cable = '--add-cable' in sys.argv
+            app._took = took
             hub.attach(app, Bridge(app))
             app._begin()
         except Exception as e:

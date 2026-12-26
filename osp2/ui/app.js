@@ -52,7 +52,7 @@ async function load() { about = about || await api('about'); S = { ...about, ...
 async function refresh() {
   if (busy) return;
   busy = true;
-  try { await load(); drawAll(); } finally { busy = false; }
+  try { await load(); drawAll(); askOld(); } finally { busy = false; }
 }
 function drawAll() { drawTransport(); drawTabs(); drawMixer(); drawPage(false); drawBar(); holes = null; }
 
@@ -483,7 +483,7 @@ const edge = e => { const p = $('#page'), r = p.getBoundingClientRect(); if (e.c
 const drop = (i, b, held) => { const g = kept.get(`${i}${b}`); if (g && g.at && !calm()) falling.push({ i, b: held === 's' ? b : null, at: g.at, t: performance.now() }); kept.delete(`${i}${b}`); };
 const plugIn = (i, b) => { if (S.strips[i]['route' + OUTS[b][0]] > 0 || !noLoop(i, b)) return; unbend(`${i}${b}`); fresh = `${i}${b}`; setP('strip', i, 'route' + OUTS[b][0], 1); drawMixer(); drawPage(false); };
 const unplug = (i, b, held) => { drop(i, b, held); unbend(`${i}${b}`); setP('strip', i, 'route' + OUTS[b][0], 0); drawMixer(); drawPage(false); };
-/* A cable is a heavy rope of 14 pieces. Every piece is pulled to its place in the hanging curve and by its neighbours, so a tug travels along it. */
+/* A cable is a firm rope of 14 pieces: it swings once and lies still. Every piece is pulled to its place in the hanging curve and by its neighbours, so a tug travels along it. */
 const NODES = 14, ropes = new Set(), kept = new Map(); let falling = [], ropeRun = 0, ropeLast = 0;
 const paintRope = g => {
   const P = g.at, n = P.length - 1, f = v => v.toFixed(1); let d = `M${f(P[0][0])} ${f(P[0][1])}`;
@@ -495,7 +495,7 @@ const stepRopes = now => {
   let t = clamp((now - ropeLast) / 1000, .001, .034); ropeLast = now;
   for (; t > 0; t -= .004) { const h = Math.min(t, .004); for (const g of ropes) { const { at, to, v } = g, n = at.length - 1; at[0] = [...to[0]]; if (!g.fall) at[n] = [...to[n]];
     if (g.fall) for (const a of [0, 1]) v[n][a] += (60 * (to[n][a] - at[n][a]) + 2600 * (at[n - 1][a] - at[n][a] - to[n - 1][a] + to[n][a]) - 5 * v[n][a]) * h;
-    for (let i = 1; i < n; i++) { const K = 95 + (g.hold == null ? 0 : 5000 * Math.exp(-((i - g.hold) ** 2) / 2)); for (const a of [0, 1]) v[i][a] += (K * (to[i][a] - at[i][a]) + 2600 * (at[i - 1][a] + at[i + 1][a] - 2 * at[i][a] - to[i - 1][a] - to[i + 1][a] + 2 * to[i][a]) - (g.hold == null ? 5.5 : 14) * v[i][a]) * h; }
+    for (let i = 1; i < n; i++) { const K = 200 + (g.hold == null ? 0 : 5000 * Math.exp(-((i - g.hold) ** 2) / 2)); for (const a of [0, 1]) v[i][a] += (K * (to[i][a] - at[i][a]) + 2600 * (at[i - 1][a] + at[i + 1][a] - 2 * at[i][a] - to[i - 1][a] - to[i + 1][a] + 2 * to[i][a]) - (g.hold == null ? 22 : 30) * v[i][a]) * h; }
     for (let i = 1; i < (g.fall ? n + 1 : n); i++) { at[i][0] += v[i][0] * h; at[i][1] += v[i][1] * h; } } }
   for (const g of ropes) {
     if (!g.isConnected) { ropes.delete(g); continue; }
@@ -646,7 +646,7 @@ function pgCables() {
       dragging--;
       if (!on) { pinned = pinned === c.k ? null : c.k; return show(pinned ? [c] : null); }
       c.g.hold = null; tip.hidden = true; wrap.classList.remove('pulling'); c.g.classList.remove('loose', 'free'); c.g.plugs.forEach(p => p.classList.remove('free')); c.tag.style.visibility = ''; over && over.classList.remove('over');
-      if (!plug) { if (Math.hypot(...off(c).slice(0, 2)) < 9) c.bend = [0, 0]; keep(c); place(c); return ripple(c, clamp(v[0] * 60, -900, 900), clamp(v[1] * 60, -900, 900), e); }
+      if (!plug) { if (Math.hypot(...off(c).slice(0, 2)) < 9) c.bend = [0, 0]; keep(c); place(c); return ripple(c, clamp(v[0] * 50, -700, 700), clamp(v[1] * 50, -700, 700), e); }
       const to = e.type === 'pointerup' && over && +over.dataset.end.slice(1), i = plug === 's' ? to : c.i, b = plug === 'o' ? to : c.b;
       if (free && e.type === 'pointerup') {
         const a = 'route' + OUTS[c.b][0], vol = S.strips[c.i][a], bend = S.bends[c.k]; unplug(c.i, c.b, plug);
@@ -688,7 +688,7 @@ function pgCables() {
       falling = falling.filter(f => performance.now() - f.t < 700); /* pulled out: it falls, still hanging from its source */
       for (const f of falling) { const o = f.b != null, j = o ? 'o' + f.b : 's' + f.i; if (!jacks[j]) continue; const g = wire(f.i, 1), [x, y] = end(j), age = performance.now() - f.t; g.classList.add('falls'); g.style.animationDelay = `${-age}ms`; g.at = f.at; g.v = f.v || (f.v = f.at.map(() => [0, 0])); g.fall = true; pose(g, f.at.map((_, n) => { const k = o ? f.at.length - 1 - n : n; return [x + (o ? -34 : 34) * Math.min(1, k / 2), y + k * 24]; })); setTimeout(() => g.remove(), Math.max(0, 700 - age)); }
       const c = cables.find(c => `${c.i}${c.b}` === fresh); fresh = null;
-      if (c) { c.g.classList.add('fresh'); shake(c, [0, 80]); }
+      if (c) { c.g.classList.add('fresh'); shake(c, [0, 56]); }
       show();
     },
     levels(m) {
@@ -927,6 +927,7 @@ function pgSetup() {
       h('.row', {}, sw('Keep running', S.tray, v => act(async () => { await api('pref', 'tray', v); await refresh(); })), h('.sp'), btn('Quit OSP', () => api('quit')))),
     h('section.sect', {}, h('h2', {}, 'Look'), themeCards(), sw('Full animation', S.motion === 'full', v => act(async () => { await api('pref', 'motion', v ? 'full' : 'calm'); await refresh(); }))),
     updateCard(),
+    S.old.length > 0 && h('section.sect', {}, h('h2', {}, 'Old versions'), h('p.dim', {}, `${S.old.length} program file${S.old.length > 1 ? 's' : ''} of older versions, ${Math.round(S.old.reduce((n, f) => n + f.mb, 0))} MB.`), h('.row', { style: { 'margin-top': '10px' } }, btn('Clean up', oldDialog))),
     h('section.sect', {}, h('h2', {}, 'Your data'), h('p.dim', { style: { 'user-select': 'text' } }, S.folder), h('.row', { style: { 'margin-top': '10px' } }, btn('Back up everything', () => act(async () => { const p = await api('backup'); p && toast('Backup saved', 'ok'); })), btn('Restore a backup', () => act(async () => { const n = await api('restore'); if (n != null) { await refresh(); toast(`Restored ${n} pads`, 'ok'); } })), btn('Open folder', () => run('reveal'))), h('p.dim', { style: { 'margin-top': '12px' } }, `OSP ${S.version}`)));
 }
 /* phones, tablets and other computers: address, PIN, and who is allowed */
@@ -948,6 +949,15 @@ function qrCanvas(rows) {
   g.fillStyle = '#fff'; g.fillRect(0, 0, n, n); g.fillStyle = '#000'; rows.forEach((r, y) => [...r].forEach((v, x) => v === '1' && g.fillRect(x + 3, y + 3, 1, 1))); return c;
 }
 /* a new version from GitHub: OSP only looks by itself. Loading and installing starts with a click. */
+/* program files of older versions: they only take up space, but they belong to the person, so one click decides */
+function oldDialog() {
+  const mb = S.old.reduce((n, f) => n + f.mb, 0), dirs = new Set(S.old.map(f => f.folder)), go = btn('Move to Recycle Bin', () => act(async () => { go.disabled = true; const [n, stay] = await api('old_remove'); closeModal(); await refresh(); n && toast(`${n} old file${n > 1 ? 's' : ''} moved to the Recycle Bin`, 'ok'); stay.length && toast(`Still in use or protected: ${stay.join(', ')}`, 'error'); }), 'go');
+  modal(h('.dlg.wiz', { 'aria-label': 'Old versions' }, h('h2', {}, 'Clean up old versions?'), h('p', {}, `You have OSP ${S.version}. These program files are from older versions and are no longer needed.`),
+    h('.oldlist', { tabindex: 0 }, S.old.map(f => h('.res', { title: f.path }, h('span', {}, f.name, dirs.size > 1 && h('small.dim', {}, f.folder)), h('b', {}, `${f.version}, ${Math.round(f.mb)} MB`)))),
+    dirs.size === 1 && h('p.dim', {}, `In ${[...dirs][0]}`), h('p.dim', {}, 'Your sounds, hotkeys, recordings and settings are kept somewhere else and stay as they are.'),
+    h('.row', { style: { 'margin-top': '18px' } }, h('b', {}, `${Math.round(mb)} MB`), h('.sp'), btn('Keep them', closeModal), go)), () => { if (S.ask_old) { S.ask_old = false; api('old_keep').catch(() => {}); } });
+}
+const askOld = () => { if (S.ask_old && !S.first_run && !$('#modal').firstChild && !document.hidden) oldDialog(); };
 const updateState = (u, box) => fill(box, u.state === 'loading' ? [h('p', {}, `Loading OSP ${u.version}: ${u.pct} %`), h('.gauge', {}, h('i', { style: { transform: `scaleX(${u.pct / 100})` } }))] : u.state === 'restarting' ? h('p', {}, 'Installing. OSP opens again by itself in a moment.')
   : u.state === 'checking' ? h('p.dim', {}, 'Looking for a new version') : u.version ? h('p', {}, h('b', {}, `OSP ${u.version} is out. `), `You have ${S.version}.`) : h('p.dim', {}, `You have OSP ${S.version}.${u.at && !u.error ? ' That is the newest version.' : ''}`), u.error && h('p.note.warn', { role: 'alert' }, u.error));
 function updateCard() {
@@ -1223,7 +1233,8 @@ async function start() {
   tint(); drawBar(); drawAll(); loop(); new ResizeObserver(() => { holes = null; amb = null; }).observe($('#page'));
   document.body.classList.add('ready');
   if (S.notice) toast(S.notice, 'error');
-  if (S.first_run) wizard(); else if (S.ask_cable && S.cable !== 'on') addCable();
+  if (S.first_run) wizard(); else if (S.ask_cable && S.cable !== 'on') addCable(); else askOld();
+  document.addEventListener('visibilitychange', () => askOld()); /* it waits next to the clock until somebody looks */
 }
 { const k = new URLSearchParams(location.search).get('k'); if (k) { sessionStorage.k = k; history.replaceState(null, '', '/'); } }
 let veil = 0;
