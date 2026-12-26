@@ -1,8 +1,11 @@
 """Opens OSP when Windows starts. Uses the same per-user list that Windows shows under Settings > Apps > Startup."""
+import ctypes
 import os
 import sys
 import winreg as reg
 from pathlib import Path
+
+from . import __version__
 
 RUN = r'Software\Microsoft\Windows\CurrentVersion\Run'
 ALLOWED = r'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'  # an odd first byte: switched off in Windows
@@ -53,14 +56,40 @@ def switch(on, small=True):
     _remove(ALLOWED)  # it may have been switched off in Windows before
 
 
+def _installed(path):
+    return (Path(path).parent.parent / 'Uninstall.exe').is_file()
+
+
+def _refused():
+    return (Path(me()).parent.parent / 'no-startup').is_file()  # the installer asked, and the answer was no
+
+
+def _version(path):
+    """The version in the properties of a program file, () when there is none."""
+    v, p, n = ctypes.windll.version, ctypes.c_void_p(), ctypes.c_uint()
+    size = v.GetFileVersionInfoSizeW(str(path), None)
+    data = ctypes.create_string_buffer(size or 1)
+    if not size or not v.GetFileVersionInfoW(str(path), 0, size, data) or not v.VerQueryValueW(data, '\\', ctypes.byref(p), ctypes.byref(n)) or n.value < 16:
+        return ()
+    high, low = (ctypes.c_uint32 * 4).from_address(p.value)[2:]
+    return high >> 16, high & 0xFFFF, low >> 16
+
+
+def _better(other):
+    """This copy should start instead of the other one: an old portable file must not come back every time the PC starts."""
+    mine, old = tuple(map(int, __version__.split('.'))), _version(other)
+    if _installed(me()) and not _installed(other):
+        return old <= mine and not _refused()
+    return old < mine and not _installed(other)
+
+
 def begin(settings):
     """On from the start, but only set up once: whoever switches it off, here or in Windows, keeps it off. True when it was just set up."""
     s = look()
     if s is None or settings.get('start_asked'):
         return False
     settings['start_asked'] = True
-    no = Path(me()).parent.parent / 'no-startup'  # the installer asked, and the answer was no
-    if no.is_file():
+    if _refused():
         return False
     if s['on'] or s['other'] or _read(ALLOWED) is not None:
         return False
@@ -68,8 +97,8 @@ def begin(settings):
     return True
 
 
-def repair(small=True):
-    """The portable file was moved or renamed: start it from where it is now."""
+def repair(small=None):
+    """Windows starts a file that was moved or an older copy: from now on it starts this one. small: None keeps what it was."""
     s = look()
-    if s and s['other'] and not os.path.exists(s['other']):
-        switch(True, small)
+    if s and s['other'] and (not os.path.exists(s['other']) or _better(s['other'])):
+        switch(True, ' --min' in _read(RUN) if small is None else small)

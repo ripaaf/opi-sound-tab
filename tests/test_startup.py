@@ -11,9 +11,9 @@ assert s.look() is None and not s.begin({'start_min': True})
 print('ok   not offered when OSP runs from its source code')
 s.NAME = 'OSP 2 self-test'
 tmp = Path(tempfile.mkdtemp())
-one, two = tmp / 'A b' / 'OSP2 --x.exe', tmp / 'app' / 'OSP2.exe'
+one, two = tmp / 'A b' / 'OSP2 --x.exe', tmp / 'OSP 2' / 'app' / 'OSP2.exe'
 one.parent.mkdir()
-two.parent.mkdir()
+two.parent.mkdir(parents=True)
 one.touch()
 two.touch()
 here = [str(one)]
@@ -46,13 +46,52 @@ try:
     windows(2)
     assert s.look()['on']
     print('ok   the switch in the Windows settings is respected')
-    here[0] = str(two)
+    (tmp / 'no-startup').unlink()
+    real, files = s._version, {}
+    s._version = lambda p: files[str(p)]
+    mine = tuple(map(int, s.__version__.split('.')))
+    here[0], files[str(one)] = str(two), mine
     s.repair()
     assert s.look() == {'on': False, 'other': str(one)} and not s.begin({'start_min': True})
-    one.unlink()
+    one.rename(tmp / 'moved.exe')
     s.repair(False)
     assert s.look()['on'] and s._read(s.RUN) == f'"{two}" --startup'
-    print('ok   a moved file is found again, another copy is left alone')
+    (tmp / 'moved.exe').rename(one)
+    print('ok   a moved file is found again, another copy of the same version is left alone')
+
+    def starts(small=True):  # Windows starts the portable file, then the other copy is opened
+        here[0] = str(one)
+        s.switch(True, small)
+        here[0] = str(two)
+        s.repair()
+        return s._read(s.RUN)
+    files[str(one)] = (3, 2, 1)
+    assert starts() == f'"{two}" --startup --min' and starts(False) == f'"{two}" --startup'
+    files[str(one)] = (99, 0, 0)
+    assert str(one) in starts(), 'a newer copy stays'
+    home = two.parent.parent
+    (home / 'Uninstall.exe').touch()  # now the second one is the installed OSP
+    assert str(one) in starts()
+    files[str(one)] = mine
+    assert str(two) in starts(), 'installed comes before portable'
+    (home / 'no-startup').touch()
+    assert str(one) in starts(), 'the installer was told not to'
+    (home / 'no-startup').unlink()
+    files[str(one)] = (3, 2, 1)
+    here[0] = str(one)
+    s.switch(True)
+    windows(3)
+    here[0] = str(two)
+    s.repair()
+    assert str(one) in s._read(s.RUN) and not s.look()['on'], 'Windows said no'
+    s._remove(s.ALLOWED)
+    here[0], files[str(two)] = str(two), (0, 1, 0)
+    s.switch(True)
+    here[0] = str(one)
+    s.repair()
+    assert s.look()['other'] == str(two), 'a portable file does not push the installed OSP away'
+    assert real(sys.executable)[:2] == sys.version_info[:2] and real(one) == ()
+    print('ok   an old copy no longer comes back at every start of the PC')
 finally:
     s._remove(s.RUN)
     s._remove(s.ALLOWED)

@@ -127,7 +127,7 @@ def start_log(root):
     ctypes.windll.kernel32.RegisterApplicationRestart('--again', 8)
 
 
-def prepare_window(dll, box, icon, app):
+def prepare_window(dll, box, icon, app, hidden=False):
     """Own title bar, a page that recovers, and less memory while minimised. Everything here is optional: without it OSP has a normal window."""
     from webview.platforms import edgechromium, winforms
     Edge, Form = edgechromium.EdgeChrome, winforms.BrowserView.BrowserForm
@@ -178,7 +178,10 @@ def prepare_window(dll, box, icon, app):
         except Exception as e:
             print('[window]', e)
         ready(self, sender, args)
-        if str(self.form.WindowState) == 'Minimized':  # it started this way: the page has to be told once that nobody sees it
+        if hidden and ('tray' not in box or not args.IsSuccess):  # nothing next to the clock to open it with
+            self.form.WindowState = type(self.form.WindowState).Minimized
+            self.form.Show()
+        if str(self.form.WindowState) == 'Minimized' or not self.form.Visible:  # it started this way: the page has to be told once that nobody sees it
             self.webview.Visible = True
             box['resting'] = False
             rest(self, self.form)
@@ -215,6 +218,12 @@ def main():
     if '--updated' in sys.argv:
         wait_for_old()
     if already_running('--startup' in sys.argv):
+        if '--startup' not in sys.argv:  # perhaps an old copy that Windows started: next time it starts this one
+            try:
+                from osp2 import startup
+                startup.repair()
+            except OSError:
+                pass
         return
     small = '--min' in sys.argv  # started by Windows: stay out of the way
     import osp2  # noqa: F401  settings for numpy have to come first
@@ -230,8 +239,11 @@ def main():
     guard = Guard(root / 'logs')
     ui = base_dir() / 'ui'
     hub, box, state = Hub(ui), {}, {}
+    hidden = small  # with the icon next to the clock there is no window at all until somebody wants it
     try:
-        hub.look = json.loads((root / 'osp2.json').read_text(encoding='utf-8'))['settings']['theme']
+        s = json.loads((root / 'osp2.json').read_text(encoding='utf-8'))['settings']
+        hidden = small and s.get('tray', True)
+        hub.look = s['theme']
     except Exception:
         pass
     if hub.look not in COLORS:
@@ -266,8 +278,8 @@ def main():
         from webview.platforms import winforms
         if winforms.renderer != 'edgechromium':
             raise ImportError('WebView2 is not installed')
-        prepare_window(load_dll(), box, ui / 'icon.ico', lambda: state.get('app'))
-        state['win'] = win = webview.create_window(TITLE, hub.url, width=1360, height=890, min_size=(980, 670), background_color=COLORS[hub.look], minimized=small)
+        prepare_window(load_dll(), box, ui / 'icon.ico', lambda: state.get('app'), hidden)
+        state['win'] = win = webview.create_window(TITLE, hub.url, width=1360, height=890, min_size=(980, 670), background_color=COLORS[hub.look], minimized=small and not hidden, hidden=hidden)
         webview.start(debug=bool(os.environ.get('OSP2_DEBUG')), icon=str(ui / 'icon.ico'), private_mode=True)
         opened = win.native is not None and not box.get('browser_gone')
     except Exception as e:

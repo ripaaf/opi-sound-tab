@@ -75,7 +75,8 @@ class Updater:
             if e.code == 404:
                 return None  # nothing released yet
             raise UpdateError('GitHub is busy. Try again later.' if e.code in (403, 429) else f'GitHub answered with error {e.code}.') from None
-        except (OSError, ValueError):
+        except (OSError, ValueError) as e:
+            print('[update]', repr(e))
             raise UpdateError('OSP could not reach GitHub. Is the internet on?') from None
         v = number(d.get('tag_name')) if isinstance(d, dict) else None
         if not v or d.get('draft') or d.get('prerelease'):
@@ -107,17 +108,19 @@ class Updater:
         """In the background: soon after the start, then once a day. told/tell: each version is announced once."""
         def run():
             time.sleep(12)
-            wait = 0
+            wait = tries = 0
             while True:
                 if wait <= 0 and wanted():
-                    wait = EVERY
+                    wait, tries = EVERY, tries + 1
                     try:
                         if self.check() and self.state == 'new' and told() != self.new['version']:
                             self.say(f'OSP {self.new["version"]} is out. Open it under Setup or at the top of the window.', 'ok')
                             tell(self.new['version'])
                     except UpdateError as e:
                         print('[update]', e)
-                        wait = 3600  # no internet right now
+                        wait = 120 if tries < 4 else 3600  # no internet right now. Right after the PC started it only needs a moment
+                    else:
+                        tries = 0
                 time.sleep(60)
                 wait -= 60
         threading.Thread(target=run, daemon=True, name='osp-update').start()
