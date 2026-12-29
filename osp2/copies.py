@@ -6,7 +6,7 @@ import ctypes.wintypes as W
 import os
 from pathlib import Path
 
-from . import __version__, startup
+from . import __version__, apps, startup
 
 PRODUCT = 'OSP 2'
 
@@ -93,6 +93,48 @@ def close(window, pid, quit_event, wait=25):
         return k.WaitForSingleObject(h, wait * 1000) == 0
     finally:
         k.CloseHandle(h)
+
+
+def stuck(procs, me, age):
+    """Which of these processes are an OSP that should have ended. procs: id -> (name, parent). age(id): seconds since its start.
+    None that was opened about when this one was: that is a part of this one, or one that waits as well. And no installer."""
+    old = [p for p, (name, _) in procs.items() if p != me and name.lower().endswith('.exe') and 'setup' not in name.lower() and age(p) > age(me) + 20 and is_osp(_file(p))]
+    return [p for p in old if not any(procs[q][1] == p for q in old)]  # a portable one is two processes, and the outer one tidies up after the inner
+
+
+def _file(pid):
+    k, buf, n = _k(), ctypes.create_unicode_buffer(1024), W.DWORD(1024)
+    h = k.OpenProcess(0x1000, False, pid)
+    ok = h and k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n))
+    if h:
+        k.CloseHandle(h)
+    return buf.value if ok else ''
+
+
+def _age(pid):
+    k, t, now = _k(), [W.FILETIME() for _ in range(4)], W.FILETIME()
+    k.GetProcessTimes.argtypes = (W.HANDLE,) + (ctypes.c_void_p,) * 4
+    h = k.OpenProcess(0x1000, False, pid)
+    ok = h and k.GetProcessTimes(h, *map(ctypes.byref, t))
+    if h:
+        k.CloseHandle(h)
+    k.GetSystemTimeAsFileTime(ctypes.byref(now))
+    n = lambda f: (f.dwHighDateTime << 32) + f.dwLowDateTime
+    return (n(now) - n(t[0])) / 1e7 if ok else -1
+
+
+def end_stuck():
+    """Ends an OSP that has closed its window long ago and still runs. Its settings are saved by then. Only a finished OSP does this."""
+    if not startup.me():
+        return
+    k = _k()
+    k.TerminateProcess.argtypes = (W.HANDLE, W.UINT)
+    for pid in stuck(apps.processes(), os.getpid(), _age):
+        h = k.OpenProcess(0x100001, False, pid)
+        if h:
+            k.TerminateProcess(h, 0)
+            k.WaitForSingleObject(h, 5000)
+            k.CloseHandle(h)
 
 
 # -------------------------------------------------------------------- old files

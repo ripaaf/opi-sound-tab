@@ -64,3 +64,16 @@ s.me = lambda: ''
 c.program_of = lambda w: (1, old)
 assert c.older(1) is None
 print('ok   it only takes over from an older, finished OSP')
+
+exe = {1: 'x', 10: old, 11: old, 20: me, 21: me, 30: old, 40: str(down / 'wasp-game.exe'), 50: setup, 60: old}
+born = {1: 9000, 10: 500, 11: 499, 20: 2, 21: 1, 30: 9, 40: 500, 50: 500, 60: 800}
+procs = {1: ('explorer.exe', 0), 10: ('OSP2-Portable.exe', 1), 11: ('OSP2-Portable.exe', 10), 20: ('OSP2-Portable.exe', 10), 21: ('OSP2-Portable.exe', 20), 30: ('OSP2-Portable.exe', 1),
+         40: ('wasp-game.exe', 1), 50: ('OSP2-Setup (1).exe', 1)}
+c._file = exe.get
+assert c.stuck(procs, 21, born.get) == [11]
+assert c.stuck({21: procs[21], 60: ('my board.exe', 1)}, 21, born.get) == [60]
+called = []
+c.apps.processes = lambda: called.append(1) or {}
+c.end_stuck()
+assert not called  # s.me() is empty: run from source, it ends nobody
+print('ok   only an OSP that stayed behind is ended: not this one, not one that also waits, no installer, no other program')

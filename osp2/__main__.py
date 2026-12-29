@@ -55,33 +55,51 @@ def take_over(window, took):
     return True
 
 
-def already_running(quiet=False, took=None):
-    """took: gets the version and the file of an older OSP that made room for this one."""
-    k, u = ctypes.windll.kernel32, ctypes.windll.user32
+def alone():
+    """True when no other OSP is there. From then on this one is it. Nothing is held on to otherwise, or two that wait would wait for each other."""
+    k = ctypes.windll.kernel32
     mutex = k.CreateMutexW(None, False, MUTEX)
     if k.GetLastError() != 183:
+        return True
+    k.CloseHandle(ctypes.c_void_p(mutex))
+    return False
+
+
+def already_running(quiet=False, took=None, patience=10):
+    """took: gets the version and the file of an older OSP that made room for this one."""
+    u = ctypes.windll.user32
+    if alone():
         return False
     if quiet:
         return True
-    from osp2 import tray
-    tried = False
-    for _ in range(40):
+    from osp2 import copies, tray
+    from osp2.library import data_dir
+    tried, silent, end = False, None, time.monotonic() + patience + 8
+    while time.monotonic() < end:
         w = find_window()
         if w and not tried and took is not None:
             tried = True
             if take_over(w, took):
-                k.CloseHandle(ctypes.c_void_p(mutex))
                 wait_for_old()
-                mutex = k.CreateMutexW(None, False, MUTEX)
-                if k.GetLastError() != 183:
+                if alone():
                     return False
-        if tray.signal(tray.SHOW):
-            return True
-        h = ctypes.c_void_p(find_window())
-        if h:
-            u.ShowWindow(h, 9) if u.IsIconic(h) else None
-            u.SetForegroundWindow(h)
-            return True
+        if w:
+            h = ctypes.c_void_p(w)
+            if not tray.signal(tray.SHOW):  # an old version, or one that is still starting
+                u.ShowWindow(h, 9) if u.IsIconic(h) else None
+                u.SetForegroundWindow(h)
+                return True
+            for _ in range(20):  # one that is closing right now takes the message, but never shows itself
+                if u.IsWindowVisible(h):
+                    return True
+                time.sleep(.1)
+        if w or tray.there(tray.SHOW):  # it is closing: normally that takes a few seconds, but it can get stuck
+            silent = silent or time.monotonic()
+            if time.monotonic() - silent > patience and not (w and copies.recording([data_dir()])):
+                copies.end_stuck()
+                silent = None
+        if alone():
+            return False
         time.sleep(.25)
     fatal('OSP 2 is still starting or closing in the background. Wait a moment and try again.\n\nIf this keeps happening, restart the PC.')
     return True
@@ -155,7 +173,7 @@ def start_log(root):
     ctypes.windll.kernel32.RegisterApplicationRestart('--again', 8)
 
 
-def prepare_window(dll, box, icon, app, hidden=False):
+def prepare_window(dll, box, icon, app, hidden=False, closed=lambda now: None):
     """Own title bar, a page that recovers, and less memory while minimised. Everything here is optional: without it OSP has a normal window."""
     from webview.platforms import edgechromium, winforms
     Edge, Form = edgechromium.EdgeChrome, winforms.BrowserView.BrowserForm
@@ -170,6 +188,7 @@ def prepare_window(dll, box, icon, app, hidden=False):
                 small = form.WindowState
                 box['framed'] = dll.osp_frame(box['hwnd']) == 0
                 form.WindowState = small  # a start as a minimised window is forgotten when the frame changes
+            form.FormClosed += lambda s, e: box.get('browser_gone') or closed(str(e.CloseReason) == 'WindowsShutDown')
             form.Resize += lambda *_: rest(self, form)
             form.VisibleChanged += lambda *_: rest(self, form)
         except Exception as e:
@@ -303,14 +322,43 @@ def main():
 
     t = threading.Thread(target=boot, daemon=True)
     t.start()
+    once, back = threading.Lock(), threading.Event()
+
+    def finish():
+        """Saves and closes everything. Whoever comes second waits until it is done."""
+        with once:
+            if not state.get('finished'):
+                state['finished'] = True
+                t.join(60)
+                if state.get('app'):
+                    state['app']._close()
+                guard.done()
+
+    def closed(now):
+        """The window is closed. Its thread belongs to Windows, and now and then that never ends: then OSP would stay without a
+        window, and could not be opened again. So OSP saves right away, and does not wait long for that thread."""
+        def end():
+            finish()
+            if not back.wait(4):
+                print('[window] Windows did not finish closing the window, so OSP ended without waiting for it')
+            os._exit(0)
+        for f, wait in ((end, 0), (lambda: os._exit(0), 15)):  # a device that never answers must not keep OSP either
+            x = threading.Timer(wait, f)
+            x.daemon = True
+            x.start()
+        if now:  # Windows is going down and does not wait after this
+            time.sleep(.1)
+            if once.acquire(timeout=4):
+                once.release()
     try:
         import webview
         from webview.platforms import winforms
         if winforms.renderer != 'edgechromium':
             raise ImportError('WebView2 is not installed')
-        prepare_window(load_dll(), box, ui / 'icon.ico', lambda: state.get('app'), hidden)
+        prepare_window(load_dll(), box, ui / 'icon.ico', lambda: state.get('app'), hidden, closed)
         state['win'] = win = webview.create_window(TITLE, hub.url, width=1360, height=890, min_size=(980, 670), background_color=COLORS[hub.look], minimized=small and not hidden, hidden=hidden)
         webview.start(debug=bool(os.environ.get('OSP2_DEBUG')), icon=str(ui / 'icon.ico'), private_mode=True)
+        back.set()
         opened = win.native is not None and not box.get('browser_gone')
     except Exception as e:
         print('[window]', e)
@@ -323,10 +371,8 @@ def main():
             import webbrowser
             webbrowser.open(hub.url)
             fatal('OSP is running in your browser.\n\nPress OK here to close OSP.', 0x40)
-    t.join(60)
-    if state.get('app'):
-        state['app']._close()
-    guard.done()
+    finish()
+    os._exit(0)  # the libraries of the window may hang here as well
 
 
 if __name__ == '__main__':

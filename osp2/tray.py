@@ -15,6 +15,14 @@ def _k():
     return k
 
 
+def there(name):
+    k = _k()
+    h = k.OpenEventW(0x100000, False, name)
+    if h:
+        k.CloseHandle(ctypes.c_void_p(h))
+    return bool(h)
+
+
 def signal(name):
     """Tells the OSP that is running to show itself or to quit. False: nobody listens (an older version, or none)."""
     k = _k()

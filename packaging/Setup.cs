@@ -68,7 +68,7 @@ static class Setup {
                 if (!string.Equals(p.MainModule.FileName, Exe(dir), StringComparison.OrdinalIgnoreCase)) continue;
                 EventWaitHandle quit; // it may be hidden near the clock. Before 3.3.1 there is only the window
                 if (EventWaitHandle.TryOpenExisting(@"Local\OSP2-quit", out quit)) quit.Set(); else p.CloseMainWindow(); // lets it save first
-                if (!p.WaitForExit(12000)) { p.Kill(); p.WaitForExit(3000); }
+                if (!p.WaitForExit(20000)) { p.Kill(); p.WaitForExit(3000); }
             } catch (System.ComponentModel.Win32Exception) { } catch (InvalidOperationException) { }
         }
     }

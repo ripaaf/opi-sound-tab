@@ -118,6 +118,7 @@ OSP repairs these things by itself:
 - **Damaged settings file**: it uses the copy from before, or one of the 7 daily backups in `~/.osp2/backups`.
 - **The PC goes off during a recording**: the recording can still be opened, up to its last seconds.
 - **The window stops responding**: it reloads by itself, and the sound goes on.
+- **OSP does not finish closing**: it saves first and then ends by itself within a few seconds. If an older version got stuck this way, opening a newer OSP ends the stuck one and starts normally after about ten seconds.
 - **OSP fails to start twice**: the next time it opens without starting any audio device, so you can choose another one under Setup.
 
 What happened is written to `~/.osp2/logs/osp2.log`.
