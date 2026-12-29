@@ -129,6 +129,7 @@ What happened is written to `~/.osp2/logs/osp2.log`.
 - **I cannot hear the test sound**: read the text below the button. It shows the name of the output and its volume in Windows. Choose the output you really use (for example `Headphones`, not `Speakers`).
 - **Other people do not hear OSP in Discord**: under Discord > Settings > Voice & Video > Input Device, choose `OSP Virtual Cable Output` or `CABLE Output` (or the name you gave your cable), not your real mic. **Cables** in OSP shows live whether Discord hears OSP. OSP has to stay open.
 - **My voice is cut off or sounds strange in Discord**: switch off Noise Suppression in Discord (Voice & Video), so your voice is not filtered twice. If soft words go missing, lower **How strict**.
+- **Friends hear me twice when I share my screen**: update to OSP 3.3.5 or newer and start the screen share again. OSP now stays out of the shared sound, and your friends hear it only through your microphone. To put your headphones back into it, use **Setup > Screen sharing**.
 - **My phone cannot open the address**: make sure it is in the same Wi-Fi and not in a guest network. Try the other addresses below the PIN. In Windows, allow OSP under **Windows Security > Firewall > Allow an app**.
 - **All sound stops and OSP does not answer**: close OSP and open it again. If it does not close, restart the PC.
 - **The sound crackles**: choose Safe or Safest under **Setup > Buffer**.

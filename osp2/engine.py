@@ -49,7 +49,7 @@ def load_dll():
         'osp_stop': (i, [i, i, i]),
         'osp_voices': (i, [C.POINTER(i), i]),
         'osp_tap_pos': (C.c_int64, [i]), 'osp_tap_have': (i, [i]), 'osp_tap_keep': (i, [i]), 'osp_tap_read': (i, [i, C.c_int64, FP, i]),
-        'osp_open': (i, [i, i, i, i, C.c_double, C.c_double, C.c_void_p]), 'osp_close': (i, [i, i]), 'osp_feed': (i, [i, i]), 'osp_open_app': (i, [i, C.c_ulong, i]), 'osp_format': (i, [i, C.c_wchar_p, i, i, C.POINTER(i)]), 'osp_rename': (i, [i, C.c_wchar_p, C.c_wchar_p, C.c_wchar_p, i]), 'osp_default': (i, [i, C.c_wchar_p, i]), 'osp_frame': (i, [C.c_void_p]), 'osp_window': (i, [C.c_void_p, i]), 'osp_users': (i, [i, C.c_wchar_p, C.POINTER(C.c_ulong), i]), 'osp_volume': (i, [i, C.c_wchar_p, C.POINTER(i)]), 'osp_guard': (i, [C.c_wchar_p]), 'osp_kept_out': (i, []), 'osp_sessions': (i, [C.POINTER(C.c_ulong), i]),
+        'osp_open': (i, [i, i, i, i, C.c_double, C.c_double, C.c_void_p]), 'osp_close': (i, [i, i]), 'osp_feed': (i, [i, i]), 'osp_open_app': (i, [i, C.c_ulong, i]), 'osp_format': (i, [i, C.c_wchar_p, i, i, C.POINTER(i)]), 'osp_rename': (i, [i, C.c_wchar_p, C.c_wchar_p, C.c_wchar_p, i]), 'osp_default': (i, [i, C.c_wchar_p, i]), 'osp_frame': (i, [C.c_void_p]), 'osp_window': (i, [C.c_void_p, i]), 'osp_users': (i, [i, C.c_wchar_p, C.POINTER(C.c_ulong), i]), 'osp_volume': (i, [i, C.c_wchar_p, C.POINTER(i)]), 'osp_guard': (i, [C.c_wchar_p]), 'osp_kept_out': (i, []), 'osp_private': (None, [i, i]), 'osp_hidden': (i, [i]), 'osp_sessions': (i, [C.POINTER(C.c_ulong), i]),
         'osp_dev_stat': (None, [i, i, C.POINTER(C.c_double)]),
         'osp_test': (i, [FP] * 5 + [i]),
         'osp_hear': (i, [i, C.c_wchar_p]), 'osp_me': (None, [FP]), 'osp_listen': (None, [i]), 'osp_heard': (i, []), 'osp_learned': (i, [FP]), 'osp_learn': (i, [FP, i, FP]), 'osp_clean_stat': (None, [FP]), 'osp_clean_test': (i, [FP, FP, FP, i, f, f, f, f, f, f]),
@@ -90,6 +90,8 @@ class Engine:
         self._since = None  # when the device thread began what it is doing now
         self._default = {}  # what Windows uses by default
         self.echo = False   # take the speakers out of the microphone
+        self.share = False  # let screen shares record the headphones, even with a cable
+        self._private = {}  # output -> whether it was opened so that screen shares leave it out
         self._near = [None, None]  # the speakers that are listened to for that
         self._tried = {}    # device -> when it was last tried again
         self.changed = None  # called with (key, old state, new state) when a device comes or goes by itself
@@ -277,6 +279,9 @@ class Engine:
             self.status[key] = {'state': 'missing', 'error': 'This device is not connected.',
                                 'name': '' if want == 'default' else want['name']}
             return
+        if out:
+            self._private[idx] = self._leave_out(idx)
+            self.dll.osp_private(idx, self._private[idx])
         err = -1
         for ch, rate, latency, convert in self._formats(d, out):
             ref = self.sd.WasapiSettings(auto_convert=True) if convert else None
@@ -289,6 +294,26 @@ class Engine:
             self.status[key] = {'state': 'error', 'error': f'Windows could not open it: {text}', 'name': d['name']}
         else:
             self.status[key] = {'state': 'on', 'error': '', 'name': d['name']}
+
+    def _is_cable(self, idx):
+        d = self.resolve('out', self.want.get(('out', idx)))
+        return bool(d) and any(v in d['name'] for v in VIRTUAL)
+
+    def _leave_out(self, idx):
+        """Sharing the screen with sound records everything a computer plays, cables included. Whoever hears a cable as
+        your microphone would hear it twice. Without a cable, a screen share is the only way to hear the pads, so then they stay in."""
+        return self._is_cable(idx) or not self.share and any(self._is_cable(i) for k, i in self.want if k == 'out')
+
+    def _match(self):
+        """Open the outputs again whose place in screen shares has changed."""
+        for (kind, idx), st in list(self.status.items()):
+            if kind == 'out' and st['state'] == 'on' and self._private.get(idx) != self._leave_out(idx):
+                self._open(kind, idx)
+
+    def set_share(self, on):
+        self.share = bool(on)
+        if self.sd:
+            self.call(self._match)
 
     def _open_app(self, idx, want):
         everything = want['app'] == apps.ALL
@@ -384,6 +409,8 @@ class Engine:
         def job():
             self.want[kind, idx] = want
             self._open(kind, idx)
+            if kind == 'out':
+                self._match()
             return self.status[kind, idx]
         return self.call(job)
 

@@ -31,7 +31,7 @@ ACTIONS = {'stop': 'Stop all sounds', 'mute': 'Mute or unmute mic', 'ptt': 'Push
 DEFAULT_KEYS = {'stop': 'ctrl+shift+x', 'replay': 'ctrl+shift+s'}
 PREFS = {'theme': 'md', 'motion': 'full', 'tone': 'raw', 'voice': 'off', 'power': True, 'bank': 0, 'ptt': False,
          'again': 'restart', 'again_max': 8, 'one': False,  # what pressing a playing pad does, copies at most, one pad at a time
-         'rec_on': True, 'rec_keep': True, 'replay_sec': 30, 'rec_pre': 0, 'rec_fmt': 'wav', 'rec_max': 0, 'vox_open': [], 'start_min': True, 'updates': True, 'tray': True}
+         'rec_on': True, 'rec_keep': True, 'replay_sec': 30, 'rec_pre': 0, 'rec_fmt': 'wav', 'rec_max': 0, 'vox_open': [], 'start_min': True, 'updates': True, 'tray': True, 'share': False}
 PAGE_PREFS = tuple(PREFS)
 REMOTE_KNOBS = {'gain', 'mute', 'solo', 'mono'}  # what other devices may change in the mixer
 CABLE_URL = 'https://vb-audio.com/Cable/'
@@ -192,7 +192,8 @@ class App:
             self._push('global', 0, k, self._s['globals'].get(k, self._e.info['global'][k]['def']))
 
     def _open_devices(self):
-        for key, want in list(self._s['devices'].items()):
+        self._e.share = self._s['share']
+        for key, want in sorted(list(self._s['devices'].items()), key=lambda d: d[0] == 'out0'):  # the headphones open differently when there is a cable
             kind, idx = key[:-1], int(key[-1])
             if kind in ('in', 'out') and want:
                 try:
@@ -868,7 +869,7 @@ class App:
             self.record(False)
             self.stop_all()
             time.sleep(.03)
-            for key in list(self._e.status):
+            for key in sorted(list(self._e.status)):  # headphones before cables
                 self._e.select(*key, None)
         self._changed()
 
@@ -1678,7 +1679,7 @@ class App:
 
     # ---------------------------------------------------------------- preferences and backup
     _RULES = {
-        'tray': lambda v: v in (True, False), 'start_min': lambda v: v in (True, False), 'updates': lambda v: v in (True, False),
+        'share': lambda v: v in (True, False), 'tray': lambda v: v in (True, False), 'start_min': lambda v: v in (True, False), 'updates': lambda v: v in (True, False),
         'theme': lambda v: v in ('md', 'liminal', 'candy', 'carnival', 'yoru', 'ocean', 'horizon', 'velvet'), 'motion': lambda v: v in ('full', 'calm'), 'bank': lambda v: v in range(NBANKS), 'setup_done': lambda v: v in (True, False),
         'again': lambda v: v in ('restart', 'overlap', 'toggle'), 'again_max': lambda v: v in (2, 4, 8, 16), 'vox_open': lambda v: isinstance(v, list) and len(v) < 20 and all(isinstance(x, str) and len(x) < 40 for x in v), 'one': lambda v: v in (True, False),
         'rec_on': lambda v: v in (True, False), 'rec_keep': lambda v: v in (True, False), 'replay_sec': lambda v: isinstance(v, int) and 5 <= v <= 300,
@@ -1696,6 +1697,8 @@ class App:
             self.record(False)
         if name in ('rec_on', 'rec_keep', 'replay_sec', 'rec_pre'):
             self._remember()
+        if name == 'share':
+            self._e.set_share(value)
         self._lib.save()
 
     def _bump(self):
@@ -1836,7 +1839,7 @@ class App:
                                 self._drop(name)
                                 self._retire(old)  # a different sound with the same name is kept in "removed"
                                 old.write_bytes(new)
-                keep = {k: self._s[k] for k in ('devices', 'setup_done', 'power', 'remote', 'start_min', 'start_asked', 'updates', 'update_told', 'my_voice', 'tray', 'tray_told', 'old_dirs', 'old_kept') if k in self._s}  # these belong to this computer
+                keep = {k: self._s[k] for k in ('devices', 'setup_done', 'power', 'remote', 'start_min', 'start_asked', 'updates', 'update_told', 'my_voice', 'tray', 'tray_told', 'share', 'old_dirs', 'old_kept') if k in self._s}  # these belong to this computer
                 self._lib._apply(data)
                 self._lib.settings.update(keep)
                 n = len(self._lib.pads)

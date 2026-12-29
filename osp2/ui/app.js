@@ -918,6 +918,8 @@ function pgSetup() {
       h('.note', {}, 'Second mic, game, music, one more output? ', h('button', { type: 'button', style: { 'text-decoration': 'underline' }, onclick: () => go('cables') }, 'Add it under Cables')),
       hearNote(),
       h('.row', {}, h('span', {}, 'Buffer'), seg([[0, 'Fast'], [1, 'Balanced'], [2, 'Safe'], [3, 'Safest']], S.globals.safety, v => act(async () => { setP('global', 0, 'safety', v); await new Promise(r => setTimeout(r, 120)); await api('power', false); await api('power', true); await refresh(); }), 'Buffer size'), h('span.dim', {}, 'If you hear crackling, choose a safer one.'))),
+    Object.values(S.cables).some(Boolean) && h('section.sect', {}, h('h2', {}, 'Screen sharing'), h('p.dim', {}, 'When you share your screen with sound, OSP stays out of it. Your friends already hear you through the microphone, so nothing plays twice. Switch this on if they should hear your headphones there as well.'),
+      h('.row', {}, sw('Headphones in screen shares', S.share, v => act(async () => { await api('pref', 'share', v); await refresh(); })))),
     remoteCard(),
     h('section.sect', {}, h('h2', {}, 'Hotkeys'), h('p.dim', {}, 'These work in every program. Pad hotkeys are set on each pad, voice hotkeys by right-clicking a voice.'), Object.entries(S.actions).map(keyrow)),
     S.startup && h('section.sect', {}, h('h2', {}, 'Start with Windows'), h('p.dim', {}, 'OSP opens by itself when you sign in to Windows, so your voice, pads and hotkeys are ready right away.'),

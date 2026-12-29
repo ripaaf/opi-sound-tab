@@ -1025,7 +1025,7 @@ typedef struct {
     float b[FSZ][2];
     volatile uint32_t w, r;
     void *stream;
-    volatile int open, primed, ch, cbmax, target, app, tight;
+    volatile int open, primed, ch, cbmax, target, app, tight, hid;
     volatile LONG xruns;
     volatile double last;
     double avg, ratio, nom; /* nom: device rate / 48000 */
@@ -1509,6 +1509,44 @@ API int osp_open_app(int idx, DWORD pid, int exclude) {
     if (e) osp_close(0, idx);
     return e;
 }
+/* Sharing the screen in Discord records everything that this computer plays, no matter on which device. So a call would get
+ * the cable twice: as the microphone, and inside the shared sound. Windows can leave a stream out of such recordings, but
+ * PortAudio has no switch for it, so the flag is added while it opens one. The speakers themselves can still be listened to. */
+typedef HRESULT (STDMETHODCALLTYPE *InitFn)(IAudioClient *, AUDCLNT_SHAREMODE, DWORD, REFERENCE_TIME, REFERENCE_TIME, const WAVEFORMATEX *, LPCGUID);
+static InitFn init0;
+static volatile int leave_out, left_out;
+static int private_[NBUS];
+static HRESULT STDMETHODCALLTYPE init_out(IAudioClient *c, AUDCLNT_SHAREMODE m, DWORD fl, REFERENCE_TIME a, REFERENCE_TIME b, const WAVEFORMATEX *f, LPCGUID g) {
+    if (leave_out && m == AUDCLNT_SHAREMODE_SHARED && !(fl & 0x00020000 /* loopback */)) {
+        HRESULT r = init0(c, m, fl | 0x01000000 /* AUDCLNT_STREAMFLAGS_PREVENT_LOOPBACK_CAPTURE */, a, b, f, g);
+        if (SUCCEEDED(r)) { left_out = 1; return r; }
+    }
+    return init0(c, m, fl, a, b, f, g); /* a Windows that does not know it */
+}
+static void patch_init(void) {
+    static const IID *const ids[] = {&IID_IAudioClient, &IID_IAudioClient2, &IID_IAudioClient3}; /* one object, but each could have its own table */
+    IMMDeviceEnumerator *en = NULL; IMMDeviceCollection *col = NULL; IMMDevice *dv = NULL;
+    int com = SUCCEEDED(CoInitializeEx(NULL, COINIT_MULTITHREADED));
+    if (SUCCEEDED(CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void **)&en)) &&
+        SUCCEEDED(IMMDeviceEnumerator_EnumAudioEndpoints(en, eRender, DEVICE_STATE_ACTIVE, &col)) && SUCCEEDED(IMMDeviceCollection_Item(col, 0, &dv)))
+        for (int i = 0; i < 3; i++) {
+            IAudioClient *c = NULL; DWORD old;
+            if (FAILED(IMMDevice_Activate(dv, ids[i], CLSCTX_ALL, NULL, (void **)&c)) || !c) continue;
+            void **at = (void **)(void *)&c->lpVtbl->Initialize;
+            if (*at != (void *)init_out && (!init0 || *at == (void *)init0) && VirtualProtect(at, sizeof *at, PAGE_READWRITE, &old)) {
+                init0 = (InitFn)*at;
+                InterlockedExchangePointer(at, (void *)init_out);
+                VirtualProtect(at, sizeof *at, old, &old);
+            }
+            IAudioClient_Release(c);
+        }
+    if (dv) IMMDevice_Release(dv);
+    if (col) IMMDeviceCollection_Release(col);
+    if (en) IMMDeviceEnumerator_Release(en);
+    if (com) CoUninitialize();
+}
+/* From the next time it opens: 1 = nobody finds this output in a screen share. */
+API void osp_private(int bus, int on) { if (bus >= 0 && bus < NBUS) private_[bus] = on != 0; }
 API int osp_open(int out, int idx, int device, int ch, double rate, double latency, void *hostinfo) {
     if (idx < 0 || idx >= (out ? NBUS : NIN + 1) || !pOpen || rate < 8000 || rate > 192000) return -1;
     Dev *d = out ? &DO[idx] : &DI[idx];
@@ -1518,13 +1556,18 @@ API int osp_open(int out, int idx, int device, int ch, double rate, double laten
     dev_reset(d, ch, rate);
     if (!out) d->target += 160; /* where nearly every microphone ends up after its first dropout */
     if (!out && idx == PROBE) d->target += (int)(rate / 25); /* measuring must not add gaps of its own */
+    leave_out = out && private_[idx]; left_out = 0;
+    if (leave_out) patch_init();
     int e = pOpen(&d->stream, out ? NULL : &p, out ? &p : NULL, rate, 0, 1 /* no extra clipping */, out ? cb_out : cb_in, d);
+    d->hid = leave_out && left_out;
+    leave_out = 0;
     if (e) { d->stream = NULL; return e; }
     d->open = 1;
     e = pStart(d->stream);
     if (e) { d->open = 0; pClose(d->stream); d->stream = NULL; }
     return e;
 }
+API int osp_hidden(int bus) { return bus >= 0 && bus < NBUS && DO[bus].stream && DO[bus].hid; }
 /* [open, seconds since last callback, dropouts, latency in ms] */
 API void osp_dev_stat(int out, int idx, double *o) {
     Dev *d = out ? &DO[idx] : &DI[idx];

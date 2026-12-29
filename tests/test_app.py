@@ -159,6 +159,7 @@ assert got == ['robot', 'robot', 'off', 'off'], got  # once to switch, again to 
 a.set_voice_key('robot', 'f13'); a.set_voice_key('robot', ''); press(code); press(code, False); assert a.state()['voice'] == 'off' and 'robot' not in a.state()['voice_keys']
 a.set_voice_key('softgirl', '')
 box = []; w = threading.Thread(target=lambda: box.append(a.learn_key())); w.start(); time.sleep(.1); a.cancel_learn(); w.join(2); assert box == [None]  # closing the dialog ends the waiting
+assert a.state()['share'] is False; a.pref('share', True); assert a._e.share and a.state()['share']; a.pref('share', False); assert not a._e.share and fails(a.pref, 'share', 'x')
 a.pref('vox_open', ['People']); assert a.state()['vox_open'] == ['People'] and fails(a.pref, 'vox_open', 'x')
 print('ok   voice hotkeys: switch, back, no doubles, removable')
 a.set('strip', 0, 'gain', -7); a.set_tone('broadcast'); a.set_voice('demon'); a.save_scene(1, 'Live')
