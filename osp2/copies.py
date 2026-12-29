@@ -124,17 +124,20 @@ def _age(pid):
 
 
 def end_stuck():
-    """Ends an OSP that has closed its window long ago and still runs. Its settings are saved by then. Only a finished OSP does this."""
+    """Ends an OSP that has closed its window long ago and still runs. Its settings are saved by then. Only a finished OSP does this.
+    Returns the processes that are gone."""
     if not startup.me():
-        return
-    k = _k()
+        return []
+    k, gone = _k(), []
     k.TerminateProcess.argtypes = (W.HANDLE, W.UINT)
     for pid in stuck(apps.processes(), os.getpid(), _age):
         h = k.OpenProcess(0x100001, False, pid)
         if h:
             k.TerminateProcess(h, 0)
-            k.WaitForSingleObject(h, 5000)
+            if k.WaitForSingleObject(h, 5000) == 0:
+                gone.append(pid)
             k.CloseHandle(h)
+    return gone
 
 
 # -------------------------------------------------------------------- old files

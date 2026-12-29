@@ -74,6 +74,5 @@ assert c.stuck(procs, 21, born.get) == [11]
 assert c.stuck({21: procs[21], 60: ('my board.exe', 1)}, 21, born.get) == [60]
 called = []
 c.apps.processes = lambda: called.append(1) or {}
-c.end_stuck()
-assert not called  # s.me() is empty: run from source, it ends nobody
+assert c.end_stuck() == [] and not called  # s.me() is empty: run from source, it ends nobody
 print('ok   only an OSP that stayed behind is ended: not this one, not one that also waits, no installer, no other program')

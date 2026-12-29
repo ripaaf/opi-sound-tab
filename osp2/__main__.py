@@ -49,8 +49,9 @@ def take_over(window, took):
     if copies.recording([data_dir(), os.path.join(os.path.dirname(file), 'OSP2-Data')]):
         fatal(f'OSP {copies.text(v)}, an older version, is recording right now, so it stays open.\n\nFinish the recording, then open this one again.', 0x40)
         return False
-    if not copies.close(window, pid, tray.QUIT):
-        return False
+    if not copies.close(window, pid, tray.QUIT, 12):
+        if pid not in copies.end_stuck():  # it was asked to go and records nothing, so it hangs
+            return False
     took.update(version=copies.text(v), file=file)
     return True
 
@@ -83,6 +84,8 @@ def already_running(quiet=False, took=None, patience=10):
                 wait_for_old()
                 if alone():
                     return False
+            silent, end = None, time.monotonic() + patience + 8
+            continue
         if w:
             h = ctypes.c_void_p(w)
             if not tray.signal(tray.SHOW):  # an old version, or one that is still starting
