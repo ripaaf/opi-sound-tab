@@ -41,6 +41,12 @@ def processes():
     return out
 
 
+def pids():
+    """Only the numbers, fifty times faster than processes()."""
+    b, n = (W.DWORD * 8192)(), W.DWORD()
+    return frozenset(b[:n.value // 4]) if k32.K32EnumProcesses(b, C.sizeof(b), C.byref(n)) else frozenset()
+
+
 def top(pid, procs):
     """The first process of the same program: browsers and Discord play sound from a child process."""
     seen, name = set(), procs[pid][0].lower()

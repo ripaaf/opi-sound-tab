@@ -60,6 +60,7 @@ class App:
         self._events, self._count, self._seen = [], 0, {}
         self._soft = 0          # small changes that the page made itself, which other devices want to see too
         self._told = False
+        self._at = {}           # where the page was when it was last seen, because it does not stay while the window is hidden
         self._slots = {}        # file -> [slot, frames, last used]
         self._slot_lock = threading.RLock()
         self._play_lock = threading.RLock()
@@ -148,7 +149,7 @@ class App:
 
     def _say(self, text, kind='info'):
         self._count += 1
-        self._events.append((self._count, {'text': text, 'kind': kind}))
+        self._events.append((self._count, {'text': text, 'kind': kind}, time.monotonic()))
         del self._events[:-20]
 
     def _new_events(self, page):
@@ -157,7 +158,10 @@ class App:
         seen, self._seen[page] = self._seen.get(page, 0 if page == 'main' else self._count), self._count
         if len(self._seen) > 60:
             self._seen = {'main': self._seen.get('main', 0), page: self._count}
-        return [e for n, e in self._events if n > seen] if seen < self._count else []
+        if seen >= self._count:
+            return []
+        now = time.monotonic()  # after hours next to the clock only what is new or went wrong matters
+        return [e for n, e, t in self._events if n > seen and (e['kind'] == 'error' or now - t < 60)]
 
     def _moved(self, key, old, new):
         """A device came or went by itself. Say so, because silence is hard to explain."""
@@ -233,7 +237,7 @@ class App:
     def about(self):
         """What never changes while OSP runs, so the page asks for it once."""
         plain = VOICES['off']['p']
-        return {'version': __version__, 'info': self._e.info, 'npads': NPADS, 'in_strip': IN_STRIP, 'actions': ACTIONS, 'framed': self._framed,
+        return {'at': self._at, 'version': __version__, 'info': self._e.info, 'npads': NPADS, 'in_strip': IN_STRIP, 'actions': ACTIONS, 'framed': self._framed,
                 'tones': {k: {'label': v['label'], 'hint': v['hint']} for k, v in TONES.items()},
                 'voices': {k: {'label': v['label'], 'group': v['group'], 'p': {x: y for x, y in v['p'].items() if y != plain[x]}} for k, v in VOICES.items()}}
 
@@ -1121,6 +1125,12 @@ class App:
         self._s['voice_keys'] = {**keys, voice: text} if text else keys
         self._rebind()
         self._changed()
+
+    def rest(self, at):
+        """The page is not seen any more."""
+        if not isinstance(at, dict):
+            raise AppError('Unknown page.')
+        self._at = {'page': str(at.get('page'))[:20], 'view': str(at.get('view'))[:20], 'busy': bool(at.get('busy'))}
 
     def typing(self, on):
         """Hotkeys pause while a text field in this window has the focus, so naming a pad plays nothing."""

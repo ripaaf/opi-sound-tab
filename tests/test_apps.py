@@ -54,4 +54,9 @@ for turn in ('starts', 'was restarted') * REPEAT:
     print(f'ok   connects by itself when the program {turn}: level {lvl:.2f} dB (sent -20), no clicks, sound after {took:.1f} s')
 assert e.select('in', 3, {'app': apps.ALL, 'name': 'Everything'})['state'] == 'on'
 print('ok   everything on this PC')
+busy = [0]
+real, apps.processes = apps.processes, lambda: busy.__setitem__(0, busy[0] + 1) or real()
+time.sleep(5)
+assert busy[0] <= 4, busy
+print('ok   the long list of programs is only made when a program was started or ended')
 e.close()

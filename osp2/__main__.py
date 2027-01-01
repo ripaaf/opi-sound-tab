@@ -176,86 +176,6 @@ def start_log(root):
     ctypes.windll.kernel32.RegisterApplicationRestart('--again', 8)
 
 
-def prepare_window(dll, box, icon, app, hidden=False, closed=lambda now: None):
-    """Own title bar, a page that recovers, and less memory while minimised. Everything here is optional: without it OSP has a normal window."""
-    from webview.platforms import edgechromium, winforms
-    Edge, Form = edgechromium.EdgeChrome, winforms.BrowserView.BrowserForm
-    init, ready = Edge.__init__, Edge.on_webview_ready
-    tray_wanted = lambda: not app() or app()._s['tray']
-
-    def new_init(self, form, window, cache_dir):
-        init(self, form, window, cache_dir)
-        try:
-            box['hwnd'] = form.Handle.ToInt64()
-            if not os.environ.get('OSP2_PLAIN_WINDOW'):
-                small = form.WindowState
-                box['framed'] = dll.osp_frame(box['hwnd']) == 0
-                form.WindowState = small  # a start as a minimised window is forgotten when the frame changes
-            form.FormClosed += lambda s, e: box.get('browser_gone') or closed(str(e.CloseReason) == 'WindowsShutDown')
-            form.Resize += lambda *_: rest(self, form)
-            form.VisibleChanged += lambda *_: rest(self, form)
-        except Exception as e:
-            print('[window] normal title bar:', e)
-        try:
-            from osp2.tray import Tray
-            box['tray'] = Tray(form, icon, app)
-            box['tray'].before_hiding = lambda: rest(self, form, True)
-        except Exception as e:  # then closing the window ends OSP, as before
-            print('[tray]', e)
-
-    def rest(self, form, low=None):
-        try:
-            if low is None:
-                low = str(form.WindowState) == 'Minimized' or not form.Visible
-            if box.get('resting', False) != low:  # a hidden window says of everything in it that it is hidden, so this is remembered here
-                box['resting'] = low
-                self.webview.Visible = not low
-                core = self.webview.CoreWebView2
-                if core:
-                    level = type(core.MemoryUsageTargetLevel)
-                    core.MemoryUsageTargetLevel = level.Low if low else level.Normal
-        except Exception as e:
-            print('[window]', e)
-
-    def new_ready(self, sender, args):
-        try:
-            if args.IsSuccess:
-                core = sender.CoreWebView2
-                core.Settings.IsNonClientRegionSupportEnabled = True
-                core.ProcessFailed += lambda s, a: failed(self, a)
-            else:
-                print('[window] the page could not start:', args.InitializationException)
-        except Exception as e:
-            print('[window]', e)
-        ready(self, sender, args)
-        if hidden and ('tray' not in box or not args.IsSuccess):  # nothing next to the clock to open it with
-            self.form.WindowState = type(self.form.WindowState).Minimized
-            self.form.Show()
-        if str(self.form.WindowState) == 'Minimized' or not self.form.Visible:  # it started this way: the page has to be told once that nobody sees it
-            self.webview.Visible = True
-            box['resting'] = False
-            rest(self, self.form)
-            if 'tray' in box and tray_wanted():
-                box['tray'].hide()
-
-    def failed(self, a):
-        kind = str(a.ProcessFailedKind)
-        print('[window] a part of the page stopped:', kind)
-        now = time.monotonic()
-        if 'Render' in kind and now - box.get('last', -99) > 5:
-            box['last'] = now
-            self.webview.Reload()
-        elif 'BrowserProcessExited' in kind:
-            box['browser_gone'] = True
-            if 'tray' in box:
-                box['tray'].quitting = True
-            self.form.Close()
-
-    Edge.__init__, Edge.on_webview_ready = new_init, new_ready
-    # pywebview colours the title bar by the Windows theme. OSP does that by its own look.
-    Form.update_title_bar_theme = lambda self: None
-
-
 def main():
     test = next((a[12:] for a in sys.argv if a.startswith('--self-test=')), None)
     if test is not None:  # an older OSP asks whether this one works here, before it updates itself
@@ -358,7 +278,8 @@ def main():
         from webview.platforms import winforms
         if winforms.renderer != 'edgechromium':
             raise ImportError('WebView2 is not installed')
-        prepare_window(load_dll(), box, ui / 'icon.ico', lambda: state.get('app'), hidden, closed)
+        from osp2 import page
+        page.prepare(load_dll(), box, ui / 'icon.ico', lambda: state.get('app'), hidden, closed)
         state['win'] = win = webview.create_window(TITLE, hub.url, width=1360, height=890, min_size=(980, 670), background_color=COLORS[hub.look], minimized=small and not hidden, hidden=hidden)
         webview.start(debug=bool(os.environ.get('OSP2_DEBUG')), icon=str(ui / 'icon.ico'), private_mode=True)
         back.set()

@@ -68,6 +68,7 @@ struct Clean {
     int fill, blocks, fresh; long long in;
     HANDLE ev, th, ready;
     volatile float ms; volatile int slow, up; int calm, warm;
+    int rest, good; volatile int again;   /* moments since the computer was too slow, trials that were quick enough, and how long to wait for the next one */
     float *heard; volatile LONG nheard, listen;
 };
 static float db2lin(float d) { return powf(10.f, d * 0.05f); }
@@ -351,6 +352,25 @@ static void work(Clean *c) {
         if (c->ready) SetEvent(c->ready);
     }
 }
+/* The computer was too slow for the large network, so the small one cleans alone. That may have been one busy moment, so now and then
+ * the large one runs along after the work is done, unheard, and when it is quick enough many times in a row it takes over again. */
+#define TRIALS 50
+static void retry(Clean *c) {
+    LARGE_INTEGER a, b, f;
+    if (++c->rest < c->again) return;
+    QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
+    net_run(c->voice, 1);
+    QueryPerformanceCounter(&b);
+    float ms = (float)((b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart);
+    c->net_ms += 0.1f * (ms - c->net_ms);
+    if (ms > 6) { c->rest = c->good = 0; return; }
+    if (++c->good < TRIALS) return;
+    memcpy(c->si, c->init, sizeof(float) * c->ns);
+    c->young = c->quiet = c->rest = c->good = 0; c->asleep = 1;
+    MemoryBarrier();
+    c->slow = 0;
+}
+void clean_slow(Clean *c, int again) { c->again = again; c->rest = c->good = 0; c->slow = 1; }
 static DWORD WINAPI loop(void *u) {
     Clean *c = u; DWORD ti = 0;
     HMODULE av = LoadLibraryA("avrt.dll");
@@ -362,7 +382,7 @@ static DWORD WINAPI loop(void *u) {
         for (int i = 0; i < 5; i++) clean_hop(c, z, z, o, &s);
         c->fresh = 1; c->up = 1;
     }
-    while (!c->stop) { WaitForSingleObject(c->ev, 200); work(c); }
+    while (!c->stop) { WaitForSingleObject(c->ev, 200); LONG was = c->done; work(c); if (c->slow && c->voice && c->done != was && c->done == c->posted) retry(c); }
     return 0;
 }
 void clean_block(Clean *c, float *x, const float *ref, int n, const CleanSet *s, int wait) {
@@ -397,7 +417,7 @@ void clean_block(Clean *c, float *x, const float *ref, int n, const CleanSet *s,
             if (c->warm >= 200) InterlockedIncrement(&c->late);
             if (c->warm < 200) { } /* everybody is late on the first day */
             else if (c->blocks < 8) c->blocks++; /* a little more patience from now on */
-            else if (c->ms > 8 && !c->slow) { c->slow = 1; }
+            else if (c->ms > 8 && !c->slow) clean_slow(c, c->again ? (c->again < 30000 ? c->again * 2 : 60000) : 1500); /* 15 s, and longer each time it happens again */
         }
         return;
     }

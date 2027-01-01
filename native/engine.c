@@ -1029,6 +1029,7 @@ typedef struct {
     volatile LONG xruns;
     volatile double last;
     double avg, ratio, nom; /* nom: device rate / 48000 */
+    int base, low, calm, patience, gave; /* the smallest store, the least that was left over lately, blocks without trouble, how many it takes to trust it, and whether some was given back */
     Rs rs;
 } Dev;
 #define HEAR 2 /* speakers that are listened to, so their sound can be taken out of the mic */
@@ -1036,7 +1037,22 @@ static Dev DI[NIN + 1 + HEAR], DO[NBUS];
 static HANDLE ev;
 static inline uint32_t fill(const Dev *d) { return __atomic_load_n(&d->w, __ATOMIC_ACQUIRE) - __atomic_load_n(&d->r, __ATOMIC_ACQUIRE); }
 static int base_target(int n) { return n + n / 2 + 128 + (int)GP[G_safety] * 192; }
-static void grow(Dev *d) { if (d->target < 4800 * d->nom) d->target += 160; }
+#define TRUST (SR / BLK * 60)
+static void grow(Dev *d) {
+    if (d->target < 4800 * d->nom) d->target += 160;
+    if (d->gave && d->patience < TRUST * 64) d->patience *= 2; /* it was given back too early */
+    d->gave = d->calm = 0; d->low = 1 << 30;
+}
+/* A dropout makes the store larger, which means a longer delay. When all is well again it goes back, so the delay does not add up
+ * over days. left: what remained in store this time. Only what was never needed in the whole time is given back, and 2 ms less than that. */
+static void ease(Dev *d, int left, int n) {
+    if (left < d->low) d->low = left;
+    if ((d->calm += n) < d->patience) return;
+    int spare = d->low - (int)(96 * d->nom), over = d->target - d->base;
+    if (spare > over) spare = over;
+    if (spare > 0) { d->target -= spare < 160 ? spare : 160; d->gave = 1; }
+    d->calm = 0; d->low = 1 << 30;
+}
 
 static int cb_in(const void *in, void *out, unsigned long n, const void *t, unsigned long fl, void *u) {
     Dev *d = u;
@@ -1044,7 +1060,7 @@ static int cb_in(const void *in, void *out, unsigned long n, const void *t, unsi
     uint32_t w = d->w;
     (void)out; (void)t; (void)fl;
     d->last = now_s();
-    if ((int)n > d->cbmax) { d->cbmax = (int)n; int t = d->tight ? (int)n + 96 : base_target((int)n); if (d->target < t) d->target = t; } /* the speakers have to be heard before the mic hears them */
+    if ((int)n > d->cbmax) { d->cbmax = (int)n; int t = d->tight ? (int)n + 96 : base_target((int)n); if (d->target < t) d->target = d->base = t; } /* the speakers have to be heard before the mic hears them */
     if (!x || fill(d) + n > FSZ - 8) return 0;
     for (unsigned long i = 0; i < n; i++, w++) {
         d->b[w & (FSZ - 1)][0] = x[i * d->ch];
@@ -1059,12 +1075,13 @@ static int cb_out(const void *in, void *out, unsigned long n, const void *t, uns
     uint32_t r = d->r, have = fill(d);
     (void)in; (void)t; (void)fl;
     d->last = now_s();
-    if ((int)n > d->cbmax) { d->cbmax = (int)n; if (d->target < base_target((int)n)) d->target = base_target((int)n); }
+    if ((int)n > d->cbmax) { d->cbmax = (int)n; if (d->target < base_target((int)n)) d->target = d->base = base_target((int)n); }
     if (!d->primed && have >= (uint32_t)d->target) d->primed = 1;
     if (!d->primed || have < n) {
         if (d->primed) { InterlockedIncrement(&d->xruns); grow(d); d->primed = 0; }
         memset(x, 0, sizeof(float) * n * d->ch);
     } else {
+        ease(d, (int)(have - n), (int)(n / d->nom) / BLK);
         for (unsigned long i = 0; i < n; i++, r++) {
             const float *f = d->b[r & (FSZ - 1)];
             if (d->ch == 1) x[i] = 0.5f * (f[0] + f[1]);
@@ -1101,6 +1118,7 @@ static void in_pull(Dev *d, float *x) {
         InterlockedIncrement(&d->xruns); grow(d);
         return;
     }
+    ease(d, (int)have - (int)(BLK * d->nom * 1.01 + 3), 1);
     uint32_t r = d->r;
     for (int i = 0; i < BLK; i++) {
         while (d->rs.pos >= 1) { rs_push(&d->rs, d->b[r & (FSZ - 1)]); r++; d->rs.pos -= 1; }
@@ -1351,6 +1369,7 @@ API int osp_format(int out, const wchar_t *name, int set_rate, int set_bits, int
 }
 
 /* The part of a device name that Windows lets people change. to = NULL only reads. Returns 0 when it worked. */
+static volatile LONG renamed;
 API int osp_rename(int out, const wchar_t *name, const wchar_t *to, wchar_t *got, int cap) {
     HRESULT r = CoInitializeEx(NULL, COINIT_MULTITHREADED);
     int com = SUCCEEDED(r);
@@ -1362,7 +1381,7 @@ API int osp_rename(int out, const wchar_t *name, const wchar_t *to, wchar_t *got
     if (SUCCEEDED(r)) r = CoCreateInstance(&CLSID_Policy, NULL, CLSCTX_ALL, &IID_Policy, (void **)&pc);
     if (SUCCEEDED(r) && to) {
         v.vt = VT_LPWSTR; v.pwszVal = (LPWSTR)to;
-        r = pc->v->SetPropertyValue(pc, id, 0, &KEY_DESC, &v);
+        r = pc->v->SetPropertyValue(pc, id, 0, &KEY_DESC, &v); InterlockedIncrement(&renamed);
         memset(&v, 0, sizeof v);
     }
     if (SUCCEEDED(r)) r = pc->v->GetPropertyValue(pc, id, 0, &KEY_DESC, &v);
@@ -1379,20 +1398,45 @@ API int osp_rename(int out, const wchar_t *name, const wchar_t *to, wchar_t *got
     return SUCCEEDED(r) ? 0 : (int)r;
 }
 /* The device Windows plays to or records from by default. Empty when there is none. */
+static HRESULT STDMETHODCALLTYPE nt_qi(IMMNotificationClient *t, REFIID id, void **o) {
+    *o = IsEqualGUID(id, &IID_IUnknown) || IsEqualGUID(id, &IID_IMMNotificationClient) ? t : NULL;
+    return *o ? S_OK : E_NOINTERFACE;
+}
+static ULONG STDMETHODCALLTYPE nt_ref(IMMNotificationClient *t) { (void)t; return 1; } /* it is never freed */
+static HRESULT STDMETHODCALLTYPE nt_state(IMMNotificationClient *t, LPCWSTR id, DWORD s) { (void)t; (void)id; (void)s; InterlockedIncrement(&renamed); return S_OK; }
+static HRESULT STDMETHODCALLTYPE nt_any(IMMNotificationClient *t, LPCWSTR id) { (void)t; (void)id; InterlockedIncrement(&renamed); return S_OK; }
+static HRESULT STDMETHODCALLTYPE nt_def(IMMNotificationClient *t, EDataFlow f, ERole r, LPCWSTR id) { (void)t; (void)f; (void)r; (void)id; InterlockedIncrement(&renamed); return S_OK; }
+static HRESULT STDMETHODCALLTYPE nt_prop(IMMNotificationClient *t, LPCWSTR id, const PROPERTYKEY k) { (void)t; (void)id; (void)k; return S_OK; }
+static IMMNotificationClientVtbl nt_vt = {nt_qi, nt_ref, nt_ref, nt_state, nt_any, nt_any, nt_def, nt_prop};
+static IMMNotificationClient nt = {&nt_vt};
 API int osp_default(int out, wchar_t *got, int cap) {
+    /* asked all the time, and Windows is slow to answer. So Windows says when something changes, and every half minute it is asked anyway. */
+    static __thread IMMDeviceEnumerator *en; static __thread struct { wchar_t name[256]; LONG at; double when; } known[2];
+    static __thread int told;
     int com = SUCCEEDED(CoInitializeEx(NULL, COINIT_MULTITHREADED));
-    IMMDeviceEnumerator *en = NULL; IMMDevice *d = NULL; IPropertyStore *ps = NULL; PROPVARIANT v;
+    IMMDevice *d = NULL; IPropertyStore *ps = NULL; PROPVARIANT v; LONG at = renamed + 1;
+    HRESULT r = S_OK;
     memset(&v, 0, sizeof v);
-    got[0] = 0;
-    HRESULT r = CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void **)&en);
+    got[0] = 0; out = out != 0;
+    if (told && known[out].at == at && now_s() - known[out].when < 30) {
+        wcsncpy(got, known[out].name, (size_t)cap - 1); got[cap - 1] = 0;
+        if (com) CoUninitialize();
+        return 0;
+    }
+    if (!en) {
+        r = CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void **)&en);
+        if (SUCCEEDED(r)) { com = 0; /* COM stays, it belongs to this object */ told = SUCCEEDED(IMMDeviceEnumerator_RegisterEndpointNotificationCallback(en, &nt)); }
+    }
     if (SUCCEEDED(r)) r = IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, out ? eRender : eCapture, eConsole, &d);
     if (SUCCEEDED(r)) r = IMMDevice_OpenPropertyStore(d, STGM_READ, &ps);
     if (SUCCEEDED(r)) r = IPropertyStore_GetValue(ps, &KEY_NAME, &v);
-    if (SUCCEEDED(r) && v.vt == VT_LPWSTR && cap > 0) { wcsncpy(got, v.pwszVal, (size_t)cap - 1); got[cap - 1] = 0; }
+    if (SUCCEEDED(r) && v.vt == VT_LPWSTR && cap > 0) { wcsncpy(got, v.pwszVal, (size_t)cap - 1); got[cap - 1] = 0;
+        known[out].at = 0;
+        if (wcslen(got) < 256) { wcscpy(known[out].name, got); known[out].at = at; known[out].when = now_s(); }
+    }
     PropVariantClear(&v);
     if (ps) IPropertyStore_Release(ps);
     if (d) IMMDevice_Release(d);
-    if (en) IMMDeviceEnumerator_Release(en);
     if (com) CoUninitialize();
     return SUCCEEDED(r) ? 0 : (int)r;
 }
@@ -1489,7 +1533,8 @@ API int osp_close(int out, int idx) {
 static void dev_reset(Dev *d, int ch, double rate) {
     d->w = d->r = 0; d->primed = 0; d->xruns = 0; d->ch = ch; d->cbmax = 0; d->ratio = 1; d->avg = 0; d->app = 0;
     d->nom = rate / SR;
-    d->target = base_target((int)(rate / 100));
+    d->target = d->base = base_target((int)(rate / 100));
+    d->calm = d->gave = 0; d->low = 1 << 30; d->patience = TRUST;
     memset(&d->rs, 0, sizeof d->rs);
     d->last = now_s();
 }
@@ -1500,7 +1545,7 @@ API int osp_open_app(int idx, DWORD pid, int exclude) {
     Sleep(5);
     dev_reset(&DI[idx], 2, SR);
     DI[idx].app = 1;
-    DI[idx].target += 800; /* nobody plays an instrument through this, so rather 17 ms later than one click */
+    DI[idx].base = DI[idx].target += 800; /* nobody plays an instrument through this, so rather 17 ms later than one click */
     AP[idx].stop = 0; AP[idx].err = E_FAIL; AP[idx].pid = pid; AP[idx].exclude = exclude; AP[idx].name[0] = 0;
     AP[idx].up = CreateEventA(NULL, TRUE, FALSE, NULL);
     AP[idx].th = CreateThread(NULL, 0, app_loop, (void *)(intptr_t)idx, 0, NULL);
@@ -1554,8 +1599,8 @@ API int osp_open(int out, int idx, int device, int ch, double rate, double laten
     Sleep(5); /* the render thread may still be inside a block that saw this device as open */
     PaParams p = {device, ch, 1 /* float32 */, latency, hostinfo};
     dev_reset(d, ch, rate);
-    if (!out) d->target += 160; /* where nearly every microphone ends up after its first dropout */
-    if (!out && idx == PROBE) d->target += (int)(rate / 25); /* measuring must not add gaps of its own */
+    if (!out) d->base = d->target += 160; /* where nearly every microphone ends up after its first dropout */
+    if (!out && idx == PROBE) d->base = d->target += (int)(rate / 25); /* measuring must not add gaps of its own */
     leave_out = out && private_[idx]; left_out = 0;
     if (leave_out) patch_init();
     int e = pOpen(&d->stream, out ? NULL : &p, out ? &p : NULL, rate, 0, 1 /* no extra clipping */, out ? cb_out : cb_in, d);
@@ -1566,6 +1611,24 @@ API int osp_open(int out, int idx, int device, int ch, double rate, double laten
     e = pStart(d->stream);
     if (e) { d->open = 0; pClose(d->stream); d->stream = NULL; }
     return e;
+}
+/* For tests: a device on a made-up clock. It is up to `late` ms late now and then, until `until` seconds. out: [store at first, largest, last, dropouts after that time] in frames */
+API void osp_test_store(int out, double sec, double until, double late, double *o) {
+    static Dev d; static float x[960];
+    float y[BLK * 2] = {0}; double next = 0, t = 0; int k = 0; LONG bad = 0;
+    dev_reset(&d, 2, SR); d.open = 1; d.base = d.target += out ? 0 : 160;
+    o[0] = o[1] = d.target;
+    for (; t < sec; t += (double)BLK / SR) {
+        int held = t < until && fmod(t, 7) < late * 1e-3; /* every 7 s one side stands still for a moment */
+        if (!out) { while (next <= t && !held) { cb_in(x, NULL, 480, NULL, 0, &d); next += .01; } in_pull(&d, y); }
+        else {
+            for (int i = 0; i < 8 && !held && (int)fill(&d) < d.target + BLK; i++) out_push(&d, y, 1);
+            while (next <= t) { cb_out(NULL, x, 480, NULL, 0, &d); next += .01; }
+        }
+        if (d.target > o[1]) o[1] = d.target;
+        if (!k && t >= until) { k = 1; bad = d.xruns; }
+    }
+    o[2] = d.target; o[3] = d.xruns - bad;
 }
 API int osp_hidden(int bus) { return bus >= 0 && bus < NBUS && DO[bus].stream && DO[bus].hid; }
 /* [open, seconds since last callback, dropouts, latency in ms] */
@@ -1742,7 +1805,7 @@ API int osp_hear(int k, const wchar_t *name) {
     if (!name) return 0;
     Sleep(5);
     dev_reset(&DI[idx], 2, SR);
-    DI[idx].app = 1; DI[idx].tight = 1; DI[idx].target = 480 + 96;
+    DI[idx].app = 1; DI[idx].tight = 1; DI[idx].target = DI[idx].base = 480 + 96;
     AP[idx].stop = 0; AP[idx].err = E_FAIL;
     wcsncpy(AP[idx].name, name, 255); AP[idx].name[255] = 0;
     AP[idx].up = CreateEventA(NULL, TRUE, FALSE, NULL);
@@ -1757,6 +1820,7 @@ API void osp_listen(int on) { if (CL) clean_listen(CL, on); }
 API int osp_heard(void) { return CL ? clean_heard(CL, NULL) : 0; }
 API int osp_learned(float *voice) { const float *x = NULL; int n = CL ? clean_heard(CL, &x) : 0; return n ? clean_learn(folder(), x, n, voice) : -2; }
 API int osp_learn(const float *x, int n, float *voice) { return clean_learn(folder(), x, n, voice); }
+API void osp_test_slow(int again) { if (CL) clean_slow(CL, again); }
 API void osp_clean_stat(float *o) { memset(o, 0, sizeof(float) * 8); if (CL) clean_stat(CL, o); }
 /* the cleaner alone, for tests: mono mic and speakers in, mono out */
 API int osp_clean_test(const float *mic, const float *ref, float *out, int n, float aec, float iso, float strict, float whis, float me, float room) {

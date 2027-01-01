@@ -56,6 +56,16 @@ r = np.abs(m[2:] + m[:-2] - 2 * np.cos(2 * np.pi * 1000 / SR) * m[1:-1])
 print(f'clicks: {(r > .004).sum()} samples out of {len(r)}, worst {r.max():.5f}')
 mic = [q[0] for q in lv]
 print(f'mic level: quietest {min(mic):.0f} dB, loudest {max(mic):.0f} dB')
+for k in ('iso_on', 'routeB'):
+    e.set('strip', 0, k, k == 'iso_on')
+time.sleep(1.5)
+late = e.clean()['late']
+e.dll.osp_test_slow(100)  # as if the computer had been too slow for the large voice network for a moment
+time.sleep(.3)
+modes = [e.clean()['mode']]
+time.sleep(4)
+modes.append(e.clean()['mode'])
+print('ok  ' if modes == [1, 2] and e.clean()['late'] == late else 'FAIL', 'the large voice network comes back by itself', modes, e.clean()['ms'], 'ms')
 print('closing...')
 t0 = time.time()
 e.close()

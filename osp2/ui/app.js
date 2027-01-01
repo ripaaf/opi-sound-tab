@@ -1232,11 +1232,12 @@ addEventListener('blur', () => { S && inOrder('typing', false).catch(() => {}); 
   addEventListener('error', e => note(`${e.message} at ${e.lineno}:${e.colno}`)); addEventListener('unhandledrejection', e => { if (!(e.reason instanceof Oops)) note(`promise: ${e.reason && (e.reason.stack || e.reason)}`); }); const o = console.error; console.error = (...a) => { note(a.map(x => x && x.stack || x).join(' ')); o(...a); }; }
 async function start() {
   try { await load(); } catch (e) { $('#lost p').textContent = `OSP could not start: ${e.message}`; $('#lost').hidden = false; return; }
+  if (PAGES.some(p => p[0] === S.at.page)) page = S.at.page; if (['simple', 'studio'].includes(S.at.view)) view = S.at.view; /* where it was before the window was hidden */
   tint(); drawBar(); drawAll(); loop(); new ResizeObserver(() => { holes = null; amb = null; }).observe($('#page'));
   document.body.classList.add('ready');
   if (S.notice) toast(S.notice, 'error');
   if (S.first_run) wizard(); else if (S.ask_cable && S.cable !== 'on') addCable(); else askOld();
-  document.addEventListener('visibilitychange', () => askOld()); /* it waits next to the clock until somebody looks */
+  document.addEventListener('visibilitychange', () => { askOld(); if (document.hidden) api('rest', { page, view, busy: !!$('#modal').firstChild }).catch(() => {}); }); /* questions wait next to the clock until somebody looks */
 }
 { const k = new URLSearchParams(location.search).get('k'); if (k) { sessionStorage.k = k; history.replaceState(null, '', '/'); } }
 let veil = 0;

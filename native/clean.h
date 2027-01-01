@@ -16,5 +16,6 @@ void clean_fresh(Clean *c); /* forget the last moments */
 /* a block of the engine: x stereo, in and out; ref: the speakers. wait: finish the work right here (tests). */
 void clean_block(Clean *c, float *x, const float *ref, int n, const CleanSet *s, int wait);
 /* 0 which network (0 none, 1 light, 2 full), 1 work per 10 ms in ms, 2 times it came too late, 3 delay in ms, 4 echo removed in dB, 5 somebody talks (0..1), 6 your voice is known, 7 delay of the speakers in ms */
+void clean_slow(Clean *c, int again); /* only the small network, until the large one has proven quick enough again */
 void clean_stat(const Clean *c, float *o);
 #endif

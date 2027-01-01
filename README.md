@@ -104,6 +104,8 @@ This is on from the start, unless you untick it in the installer. Switch it off 
 
 The X button only hides OSP behind a small icon next to the clock. Your mic, pads and hotkeys keep working. Click the icon to open OSP again, or right-click it for **Mute mic**, **Stop all sounds** or **Quit OSP 2**. No icon? Click the small arrow next to the clock and drag the icon out. Want X to really close OSP? Switch off **Setup > When you close the window > Keep running**.
 
+While OSP sits next to the clock its page is closed after 45 seconds, so only one process with about half the memory stays. Sound, pads, hotkeys and the remote control go on. Opening the window makes the page again in one or two seconds, on the tab where you were.
+
 ## Updates
 
 OSP looks for a new version on GitHub when it starts and once a day, and tells you about it. Nothing is downloaded before you press **Update now**. The download is checked first (SHA-256), and the old version is only replaced when the new one works. Your sounds, hotkeys and settings stay. The automatic check can be switched off under **Setup > Updates**.
@@ -133,6 +135,7 @@ What happened is written to `~/.osp2/logs/osp2.log`.
 - **Friends hear me twice when I share my screen**: update to OSP 3.3.5 or newer and start the screen share again. OSP now stays out of the shared sound, and your friends hear it only through your microphone. To put your headphones back into it, use **Setup > Screen sharing**.
 - **My phone cannot open the address**: make sure it is in the same Wi-Fi and not in a guest network. Try the other addresses below the PIN. In Windows, allow OSP under **Windows Security > Firewall > Allow an app**.
 - **All sound stops and OSP does not answer**: close OSP and open it again. If it does not close, restart the PC.
+- **Friends hear you with a delay**: choose **Fast** under **Setup > Buffer**. Voice isolation needs about 65 ms, because it listens a little ahead; without it your voice is faster. Most of the delay is usually the cable: VB-CABLE holds 7168 samples by default, which is 75 to 150 ms. Its maker's own **VBCABLE_ControlPanel** (for cables C and D, **VBCABLE_C_ControlPanel** and **VBCABLE_D_ControlPanel**) has a **Latency** menu: try **Set Current Latency: 3x 512 smp**, and 3x 1024 if it crackles.
 - **The sound crackles**: choose Safe or Safest under **Setup > Buffer**.
 - **The mic howls**: use headphones, or switch off the A button at Mic.
 - **Hotkeys do not work in one game**: that game may be running as administrator. Run OSP as administrator too.

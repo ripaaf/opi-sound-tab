@@ -49,7 +49,7 @@ def load_dll():
         'osp_stop': (i, [i, i, i]),
         'osp_voices': (i, [C.POINTER(i), i]),
         'osp_tap_pos': (C.c_int64, [i]), 'osp_tap_have': (i, [i]), 'osp_tap_keep': (i, [i]), 'osp_tap_read': (i, [i, C.c_int64, FP, i]),
-        'osp_open': (i, [i, i, i, i, C.c_double, C.c_double, C.c_void_p]), 'osp_close': (i, [i, i]), 'osp_feed': (i, [i, i]), 'osp_open_app': (i, [i, C.c_ulong, i]), 'osp_format': (i, [i, C.c_wchar_p, i, i, C.POINTER(i)]), 'osp_rename': (i, [i, C.c_wchar_p, C.c_wchar_p, C.c_wchar_p, i]), 'osp_default': (i, [i, C.c_wchar_p, i]), 'osp_frame': (i, [C.c_void_p]), 'osp_window': (i, [C.c_void_p, i]), 'osp_users': (i, [i, C.c_wchar_p, C.POINTER(C.c_ulong), i]), 'osp_volume': (i, [i, C.c_wchar_p, C.POINTER(i)]), 'osp_guard': (i, [C.c_wchar_p]), 'osp_kept_out': (i, []), 'osp_private': (None, [i, i]), 'osp_hidden': (i, [i]), 'osp_sessions': (i, [C.POINTER(C.c_ulong), i]),
+        'osp_open': (i, [i, i, i, i, C.c_double, C.c_double, C.c_void_p]), 'osp_close': (i, [i, i]), 'osp_feed': (i, [i, i]), 'osp_open_app': (i, [i, C.c_ulong, i]), 'osp_format': (i, [i, C.c_wchar_p, i, i, C.POINTER(i)]), 'osp_rename': (i, [i, C.c_wchar_p, C.c_wchar_p, C.c_wchar_p, i]), 'osp_default': (i, [i, C.c_wchar_p, i]), 'osp_frame': (i, [C.c_void_p]), 'osp_window': (i, [C.c_void_p, i]), 'osp_users': (i, [i, C.c_wchar_p, C.POINTER(C.c_ulong), i]), 'osp_volume': (i, [i, C.c_wchar_p, C.POINTER(i)]), 'osp_guard': (i, [C.c_wchar_p]), 'osp_kept_out': (i, []), 'osp_private': (None, [i, i]), 'osp_hidden': (i, [i]), 'osp_test_slow': (None, [i]), 'osp_test_store': (None, [i, C.c_double, C.c_double, C.c_double, C.POINTER(C.c_double)]), 'osp_sessions': (i, [C.POINTER(C.c_ulong), i]),
         'osp_dev_stat': (None, [i, i, C.POINTER(C.c_double)]),
         'osp_test': (i, [FP] * 5 + [i]),
         'osp_hear': (i, [i, C.c_wchar_p]), 'osp_me': (None, [FP]), 'osp_listen': (None, [i]), 'osp_heard': (i, []), 'osp_learned': (i, [FP]), 'osp_learn': (i, [FP, i, FP]), 'osp_clean_stat': (None, [FP]), 'osp_clean_test': (i, [FP, FP, FP, i, f, f, f, f, f, f]),
@@ -93,6 +93,7 @@ class Engine:
         self.share = False  # let screen shares record the headphones, even with a cable
         self._private = {}  # output -> whether it was opened so that screen shares leave it out
         self._near = [None, None]  # the speakers that are listened to for that
+        self._seen = frozenset()  # the processes at the last look
         self._tried = {}    # device -> when it was last tried again
         self.changed = None  # called with (key, old state, new state) when a device comes or goes by itself
         self.dll.osp_init(None, 0)
@@ -356,12 +357,21 @@ class Engine:
         wanted = [i for (k, i), w in self.want.items() if k == 'in' and isinstance(w, dict) and w.get('app') and w['app'] != apps.ALL]
         if not wanted:
             return
+        # the long list of programs costs time, so it is only made when it can say something new
+        now, before = apps.pids(), self._seen
+        self._seen = now
+        mine = {i: self.pids.get(i) for i in wanted}
+        gone = any(p and p not in now for p in mine.values())
+        started = not all(mine.values()) and now - before
+        quiet = {i: self.stat('in', i)['idle'] > 3 for i in wanted}
+        silent = any(p and quiet[i] for i, p in mine.items()) and self._due('quiet', 6)  # it may have gone on in another process
+        if now and not (gone or started or silent):
+            return
         procs = apps.processes()
         for i in wanted:
             exe, pid = self.want['in', i]['app'], self.pids.get(i)
             alive = pid in procs and procs[pid][0].lower() == exe.lower()
-            quiet = self.stat('in', i)['idle'] > 3
-            if self.status['in', i]['state'] == 'error' or alive and not quiet:
+            if self.status['in', i]['state'] == 'error' or alive and not quiet[i]:
                 continue
             new = apps.find(self.dll, exe, procs)
             if new != pid or alive and not self.stat('in', i)['open']:

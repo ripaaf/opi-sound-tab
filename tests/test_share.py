@@ -41,7 +41,7 @@ def level():
 def check(what, heard):
     global bad
     v = level()
-    ok = v > -88 if heard else v < -100
+    ok = v > -80 if heard else v < -84  # the tone arrives at -72, other sound of this PC stays below
     bad += not ok
     print('ok  ' if ok else 'FAIL', what, round(v), 'dB, left out:', [e.dll.osp_hidden(i) for i in (0, 1)], [e.status.get(('out', i), {}).get('state') for i in (0, 1)])
 

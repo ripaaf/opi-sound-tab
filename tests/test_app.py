@@ -159,6 +159,9 @@ assert got == ['robot', 'robot', 'off', 'off'], got  # once to switch, again to 
 a.set_voice_key('robot', 'f13'); a.set_voice_key('robot', ''); press(code); press(code, False); assert a.state()['voice'] == 'off' and 'robot' not in a.state()['voice_keys']
 a.set_voice_key('softgirl', '')
 box = []; w = threading.Thread(target=lambda: box.append(a.learn_key())); w.start(); time.sleep(.1); a.cancel_learn(); w.join(2); assert box == [None]  # closing the dialog ends the waiting
+a.rest({'page': 'cables', 'view': 'studio', 'busy': 1}); assert a.about()['at'] == {'page': 'cables', 'view': 'studio', 'busy': True} and fails(a.rest, 7)
+a.tick(-1); a._say('old news'); a._say('a problem', 'error'); a._events[:] = [(n, e, t - 90) for n, e, t in a._events]; a._say('fresh')  # nobody looked for a while
+assert [e['text'] for e in a.tick(-1)['ev']] == ['a problem', 'fresh']
 assert a.state()['share'] is False; a.pref('share', True); assert a._e.share and a.state()['share']; a.pref('share', False); assert not a._e.share and fails(a.pref, 'share', 'x')
 a.pref('vox_open', ['People']); assert a.state()['vox_open'] == ['People'] and fails(a.pref, 'vox_open', 'x')
 print('ok   voice hotkeys: switch, back, no doubles, removable')
@@ -209,7 +212,7 @@ for fmt, big in (('wav', 6 * SR), ('flac', 6 * SR), ('mp3', 24000)):
 b.pref('rec_fmt', 'wav')
 b.record(True); sec(1); time.sleep(.25); b.pause(); time.sleep(.15); sec(3); time.sleep(.25); assert b.tick()['paused']; b.pause(); sec(1); time.sleep(.25); x, _ = take(b.record(False)); assert abs(len(x) / SR - 2) < .15, len(x) / SR
 b._s['rec_max'] = 1; b.record(True); [(sec(10), time.sleep(.15)) for _ in range(7)]; time.sleep(.3)
-assert b._rec is None and b._lib.list_takes()[0]['sec'] == 60 and any('length you set' in e['text'] for _, e in b._events); b._s['rec_max'] = 0
+assert b._rec is None and b._lib.list_takes()[0]['sec'] == 60 and any('length you set' in e['text'] for _, e, _ in b._events); b._s['rec_max'] = 0
 b.pref('replay_sec', 300); [sec(20) for _ in range(17)]; assert 300 <= b._e.tap_have(0) / SR <= 331; x, _ = take(b.save_replay()); assert abs(len(x) / SR - 300) < .01
 b.pref('rec_keep', False); sec(2); assert b._e.tap_have(0) == 0 and b._e.tap_last(0, 5) is None and 'remember' in fails(b.save_replay)
 x, _ = take(rec(1)); assert abs(len(x) / SR - 1) < .05 and b._e.tap_have(0) == 0

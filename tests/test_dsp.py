@@ -86,6 +86,19 @@ def cable_test_signal():
 
 
 @test
+def delay_goes_back_after_trouble():
+    def run(out, sec, until, late):
+        o = (ctypes.c_double * 4)()
+        new().dll.osp_test_store(out, sec, until, late, o)
+        return list(o)
+    for out in (0, 1):
+        first, most, last, later = run(out, 1800, 60, 45)  # a minute of trouble
+        assert most > first + 700 and last < first + 200 and not later, (first, most, last, later)
+        assert run(out, 3600, 3600, 25)[3] < 12  # trouble that never ends: it must not try again and again
+        assert run(out, 900, 0, 0)[:3] == [first] * 3
+
+
+@test
 def eq_matches_curve():
     e = new(eq_on=1, eq3f=1000, eq3g=9, eq3q=1.4, eq6f=8000, eq6g=-6)
     want = e.eq_curve(0, [1000, 10000])
